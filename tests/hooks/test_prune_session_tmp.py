@@ -1,6 +1,6 @@
 """Behavioral pin for the session temp pruner (``hooks/``).
 
-Run in process against a fake temp root: what it removes, and everything it
+Run in process against fake temp roots: what it removes, and everything it
 must leave alone. main() runs here with the fork patched away, so every
 assertion is deterministic; the registered command, its detached child and
 the Python floor are pinned end to end in test_hooks_json.py.
@@ -22,6 +22,7 @@ import prune_session_tmp as pst
 _OLD = time.time() - 30 * 86400
 _CUTOFF = time.time() - pst.MAX_AGE_DAYS * 86400
 _IDS = [f"{n:08x}-abcd-4ef0-8abc-0123456789ab" for n in range(3)]
+_TEMP_ROOTS = pst.temp_roots  # the real one, however often patched
 
 
 def _prune(root: Path, keep: set[str]) -> None:
@@ -157,10 +158,11 @@ def test_the_registry_defaults_to_the_home_config_dir(
         ({"TMPDIR": "/a/b/../c"}, ["/a/c", "/tmp"]),
         ({"TMPDIR": "/tmp/"}, ["/tmp"]),
         ({"CLAUDE_CODE_TMPDIR": "/tmp", "TMPDIR": "/t"}, ["/tmp"]),
+        ({"CLAUDE_CODE_TMPDIR": "rel", "TMPDIR": "/t"}, ["rel"]),
         ({}, ["/tmp"]),
     ],
 )
-def test_the_roots_resolve_as_claude_code_resolves_them(
+def test_the_candidate_roots_resolve_in_sweep_order(
     monkeypatch: pytest.MonkeyPatch, env: dict[str, str], bases: list[str]
 ) -> None:
     for key in ("CLAUDE_CODE_TMPDIR", "TMPDIR", "TMP", "TEMP"):
@@ -173,11 +175,26 @@ def test_the_roots_resolve_as_claude_code_resolves_them(
 
 
 def _use_roots(
-    monkeypatch: pytest.MonkeyPatch, roots: list[Path] | None
+    monkeypatch: pytest.MonkeyPatch, base: Path, roots: list[Path] | None
 ) -> None:
-    """Make main() sweep exactly *roots*; None keeps the real resolution."""
+    """Make main() sweep exactly *roots*, or only what resolves to *base*.
+
+    With no *roots* the real resolution runs, and ``CLAUDE_CODE_TMPDIR`` is
+    all that confines it to *base*: without it this machine's real
+    ``/tmp/claude-<uid>`` is a candidate. So what it resolves is checked
+    before main() opens anything.
+    """
+    monkeypatch.setenv("CLAUDE_CODE_TMPDIR", str(base))
     if roots is not None:
         monkeypatch.setattr(pst, "temp_roots", lambda: roots)
+        return
+
+    def confined() -> list[Path]:
+        found = _TEMP_ROOTS()
+        assert [root.parent for root in found] == [Path(os.path.normpath(base))]
+        return found
+
+    monkeypatch.setattr(pst, "temp_roots", confined)
 
 
 def _main(
@@ -188,9 +205,8 @@ def _main(
     config: Path | None = None,
     roots: list[Path] | None = None,
 ) -> None:
-    """Run main() on *base* as the detached child, minus the detaching.
-
-    With *roots*, main() sweeps exactly those instead of resolving them.
+    """Run main() on *base*, or on *roots* when given, as the detached
+    child, minus the detaching.
 
     The fork reports "child", setsid and the std-stream dup2 are no-ops
     (they would take the test runner's own streams), and the child's
@@ -200,8 +216,7 @@ def _main(
     def leave(code: int) -> None:
         raise SystemExit(code)
 
-    monkeypatch.setenv("CLAUDE_CODE_TMPDIR", str(base))
-    _use_roots(monkeypatch, roots)
+    _use_roots(monkeypatch, base, roots)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config or base / "no-config"))
     monkeypatch.setattr(pst.os, "fork", lambda: 0)
     monkeypatch.setattr(pst.os, "setsid", lambda: 0)
@@ -227,13 +242,12 @@ def _main_refuses(
     uid: int,
     roots: list[Path] | None = None,
 ) -> None:
-    """Run main() on *base*; it must return without forking."""
+    """Run main() on *base*, or on *roots* when given; it must not fork."""
 
     def no_fork() -> int:
         raise AssertionError("forked on a refused root")
 
-    monkeypatch.setenv("CLAUDE_CODE_TMPDIR", str(base))
-    _use_roots(monkeypatch, roots)
+    _use_roots(monkeypatch, base, roots)
     monkeypatch.setattr(pst.os, "getuid", lambda: uid)
     monkeypatch.setattr(pst.os, "fork", no_fork)
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"session_id": "x"}'))
@@ -448,8 +462,15 @@ def _bases(tmp_path: Path) -> list[Path]:
     return bases
 
 
-def test_the_parent_closes_every_root_fd(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def _fork_fails() -> int:
+    raise BlockingIOError("no more processes")
+
+
+@pytest.mark.parametrize(
+    "fork", [lambda: 4242, _fork_fails], ids=["parent", "fork-failed"]
+)
+def test_with_no_child_every_root_fd_is_closed_and_nothing_pruned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fork: Callable[[], int]
 ) -> None:
     roots = [_root(base) for base in _bases(tmp_path)]
     sessions = [_session(root, _IDS[0]) for root in roots]
@@ -467,10 +488,10 @@ def test_the_parent_closes_every_root_fd(
         closed.append(fd)
         close(fd)
 
-    _use_roots(monkeypatch, roots)
+    _use_roots(monkeypatch, tmp_path, roots)
     monkeypatch.setattr(pst, "open_root", opening)
     monkeypatch.setattr(pst.os, "close", closing)
-    monkeypatch.setattr(pst.os, "fork", lambda: 4242)
+    monkeypatch.setattr(pst.os, "fork", fork)
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"session_id": "x"}'))
     pst.main()
     assert len(opened) == 2
@@ -531,14 +552,15 @@ def test_a_failing_sweep_of_one_root_does_not_stop_the_next(
     assert not second.exists()
 
 
-def test_a_failing_sweep_still_ends_the_child(
+def test_a_failure_outside_the_sweeps_still_ends_the_child(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # No handler catches this one: the child's ``finally`` alone ends it.
     def broken(*_: object) -> None:
         raise RuntimeError("boom")
 
     session = _session(_root(tmp_path), _IDS[0])
-    monkeypatch.setattr(pst, "prune", broken)
+    monkeypatch.setattr(pst, "live_sessions", broken)
     _main(monkeypatch, tmp_path)
     assert session.is_dir()
 

@@ -5,20 +5,20 @@ Claude Code keeps each session's scratchpad and task outputs under
 ``<root>/<project-dir>/<session-id>/`` and removes none of it when the
 session ends; on a tmpfs ``/tmp`` that fills the volume, and from then on
 every tool call loses its output. A root is ``claude-<uid>`` inside a base
-dir. With ``CLAUDE_CODE_TMPDIR`` set and non-empty it is the only base.
-Otherwise there are two: the first non-empty ``TMPDIR``, ``TMP``, ``TEMP``
-(if any is set), and ``/tmp``. Claude Code 2.1.310 on Linux was seen to
-follow the first; 2.1.332 on macOS was seen to ignore ``TMPDIR`` and use
-``/tmp`` (``/private/tmp`` there); both honour ``CLAUDE_CODE_TMPDIR``.
-Every root that passes the checks below is swept. Bases are joined
-lexically, the way Node's ``path.join`` does. A ``CLAUDE_CODE_TMPDIR`` set
-in a settings file's ``env`` reaches hooks too. Python's ``tempfile`` reads
-the variables in another order and probes writability, so it is not used.
+dir. A non-empty ``CLAUDE_CODE_TMPDIR`` is the only base. Otherwise the
+bases are the first non-empty ``TMPDIR``, ``TMP`` or ``TEMP``, if any, then
+``/tmp``. Claude Code 2.1.310 on Linux was seen to follow the first;
+2.1.332 on macOS was seen to ignore ``TMPDIR`` and use ``/tmp``
+(``/private/tmp`` there); both honour ``CLAUDE_CODE_TMPDIR``. Every root
+that passes the checks below is swept. Bases are joined lexically, the way
+Node's ``path.join`` does. A ``CLAUDE_CODE_TMPDIR`` set in a settings
+file's ``env`` reaches hooks too. Python's ``tempfile`` reads the variables
+in another order and probes writability, so it is not used.
 
 That layout, the root resolution and the session registry were checked
-against those two versions. Under Codex the hook resolves the roots from
-Codex's own environment: a ``CLAUDE_CODE_TMPDIR`` set in a Claude Code
-settings file does not reach it.
+against 2.1.310 on Linux and 2.1.332 on macOS. Under Codex the hook
+resolves the roots from Codex's own environment: a ``CLAUDE_CODE_TMPDIR``
+set in a Claude Code settings file does not reach it.
 
 A session dir is removed when its name is a session id, it is neither this
 session nor one Claude Code's registry lists under a running pid, and
@@ -26,17 +26,21 @@ nothing in it changed for ``MAX_AGE_DAYS``, nothing on another filesystem
 included. Each root and each project dir are pinned by fd and opened
 ``O_NOFOLLOW``, and every later step works on names relative to those fds,
 so no symlink inside the tree is followed and a swap after the check
-redirects nothing. A root writable by group or others, or not a real
-directory owned by this uid, is refused outright, and anything not shaped
-like a session dir is left alone. The walk runs in a detached child, so the
-hook returns at once whatever the tree's size.
+redirects nothing. A root whose mode bits let group or others write, or
+that is not a real directory owned by this uid, is refused outright, and
+anything not shaped like a session dir is left alone. The walk runs in a
+detached child, so the hook returns at once whatever the tree's size.
 
 Accepted risks. The registry is read only from this config dir, so a
-session of another profile or namespace sharing the root is protected only
-by the age threshold. A session resumed while another session's sweep runs
-can lose output written in that window, which needs it to have been idle
-for ``MAX_AGE_DAYS``. A registry that changes shape protects nothing,
-leaving the age threshold.
+session of another profile or namespace sharing a swept root is protected
+only by the age threshold; so is every running session where a settings
+file's ``env`` points ``CLAUDE_CONFIG_DIR`` elsewhere. A session resumed
+while another session's sweep runs can lose output written in that window,
+which needs it to have been idle for ``MAX_AGE_DAYS``. A registry that
+changes shape protects nothing, leaving the age threshold. The root checks
+read mode bits alone, so an ACL that lets another principal write to a root
+(macOS keeps those outside the mode) goes unseen; the walk still never
+leaves the tree.
 
 Pinned by tests/hooks/test_prune_session_tmp.py.
 """
@@ -57,10 +61,11 @@ _DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
 def temp_roots() -> list[Path]:
-    """Candidate per-uid temp roots, in sweep order, without duplicates.
+    """Candidate per-uid temp roots, in sweep order, lexically distinct.
 
-    The override alone when set; else the ``TMPDIR``/``TMP``/``TEMP`` base
-    (if any) and ``/tmp``.
+    A non-empty override alone; else the ``TMPDIR``/``TMP``/``TEMP`` base
+    (if any) and ``/tmp``. Two spellings of one directory both stay: the
+    second sweep finds nothing left to remove.
     """
     env = os.environ
     override = env.get("CLAUDE_CODE_TMPDIR")
@@ -79,7 +84,7 @@ def open_root(path: Path) -> int | None:
     """An fd on *path*, or None unless it is a safe temp root.
 
     Safe: an absolute real directory (never a symlink) owned by this uid
-    that neither group nor others can write to.
+    whose mode bits let neither group nor others write.
     """
     if not path.is_absolute():
         return None
@@ -220,14 +225,19 @@ def main() -> None:
     fds = [fd for fd in map(open_root, temp_roots()) if fd is not None]
     if not fds:
         return
-    if os.fork() != 0:
+    try:
+        pid = os.fork()
+    except OSError:
+        pid = -1  # no child: nothing is pruned this time
+    if pid != 0:
         for fd in fds:
             os.close(fd)
         return
     # Detached before the walk: the client waits for the hook's stdout to
     # close, so the child holds none of the hook's streams, and in a
     # session of its own a kill aimed at the hook's group spares it. It
-    # never returns into the caller: whatever happens, it ends here.
+    # never returns into the caller: the ``finally`` ends it whatever
+    # happens, an exception in flight included.
     try:
         devnull = os.open(os.devnull, os.O_RDWR)
         for fd in (0, 1, 2):
@@ -241,8 +251,6 @@ def main() -> None:
                 prune(fd, keep, cutoff)
             except Exception:  # noqa: BLE001, S112 - the next root still runs
                 continue
-    except Exception:  # noqa: BLE001, S110 - no one to tell; ends below
-        pass
     finally:
         os._exit(0)
 

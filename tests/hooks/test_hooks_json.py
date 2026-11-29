@@ -457,7 +457,9 @@ def _run_pruner(
     """Run the registered pruner on a stale session and the current one.
 
     Returns the stale one; the current one must outlive every run. The
-    registry it consults is an empty directory, not this machine's.
+    registry it consults is an empty directory, not this machine's, and
+    ``CLAUDE_CODE_TMPDIR`` is all that confines the sweep to *base*:
+    without it this machine's real ``/tmp/claude-<uid>`` is a candidate.
     """
     root = base / f"claude-{os.getuid()}"
     root.mkdir(exist_ok=True)
