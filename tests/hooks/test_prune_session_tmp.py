@@ -148,24 +148,36 @@ def test_the_registry_defaults_to_the_home_config_dir(
 
 
 @pytest.mark.parametrize(
-    ("env", "base"),
+    ("env", "bases"),
     [
-        ({"CLAUDE_CODE_TMPDIR": "/c", "TMPDIR": "/t"}, "/c"),
-        ({"CLAUDE_CODE_TMPDIR": "", "TMPDIR": "/t/"}, "/t"),
-        ({"TMPDIR": "", "TMP": "/m", "TEMP": "/e"}, "/m"),
-        ({"TEMP": "/e"}, "/e"),
-        ({"TMPDIR": "/a/b/../c"}, "/a/c"),
-        ({}, "/tmp"),
+        ({"CLAUDE_CODE_TMPDIR": "/c", "TMPDIR": "/t"}, ["/c"]),
+        ({"CLAUDE_CODE_TMPDIR": "", "TMPDIR": "/t/"}, ["/t", "/tmp"]),
+        ({"TMPDIR": "", "TMP": "/m", "TEMP": "/e"}, ["/m", "/tmp"]),
+        ({"TEMP": "/e"}, ["/e", "/tmp"]),
+        ({"TMPDIR": "/a/b/../c"}, ["/a/c", "/tmp"]),
+        ({"TMPDIR": "/tmp/"}, ["/tmp"]),
+        ({"CLAUDE_CODE_TMPDIR": "/tmp", "TMPDIR": "/t"}, ["/tmp"]),
+        ({}, ["/tmp"]),
     ],
 )
-def test_the_root_resolves_as_claude_code_resolves_it(
-    monkeypatch: pytest.MonkeyPatch, env: dict[str, str], base: str
+def test_the_roots_resolve_as_claude_code_resolves_them(
+    monkeypatch: pytest.MonkeyPatch, env: dict[str, str], bases: list[str]
 ) -> None:
     for key in ("CLAUDE_CODE_TMPDIR", "TMPDIR", "TMP", "TEMP"):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
         monkeypatch.setenv(key, value)
-    assert pst.temp_root() == Path(base, f"claude-{os.getuid()}")
+    assert pst.temp_roots() == [
+        Path(base, f"claude-{os.getuid()}") for base in bases
+    ]
+
+
+def _use_roots(
+    monkeypatch: pytest.MonkeyPatch, roots: list[Path] | None
+) -> None:
+    """Make main() sweep exactly *roots*; None keeps the real resolution."""
+    if roots is not None:
+        monkeypatch.setattr(pst, "temp_roots", lambda: roots)
 
 
 def _main(
@@ -174,8 +186,11 @@ def _main(
     uid: int | None = None,
     session: str = "x",
     config: Path | None = None,
+    roots: list[Path] | None = None,
 ) -> None:
     """Run main() on *base* as the detached child, minus the detaching.
+
+    With *roots*, main() sweeps exactly those instead of resolving them.
 
     The fork reports "child", setsid and the std-stream dup2 are no-ops
     (they would take the test runner's own streams), and the child's
@@ -186,6 +201,7 @@ def _main(
         raise SystemExit(code)
 
     monkeypatch.setenv("CLAUDE_CODE_TMPDIR", str(base))
+    _use_roots(monkeypatch, roots)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config or base / "no-config"))
     monkeypatch.setattr(pst.os, "fork", lambda: 0)
     monkeypatch.setattr(pst.os, "setsid", lambda: 0)
@@ -206,7 +222,10 @@ def _main(
 
 
 def _main_refuses(
-    monkeypatch: pytest.MonkeyPatch, base: Path, uid: int
+    monkeypatch: pytest.MonkeyPatch,
+    base: Path,
+    uid: int,
+    roots: list[Path] | None = None,
 ) -> None:
     """Run main() on *base*; it must return without forking."""
 
@@ -214,6 +233,7 @@ def _main_refuses(
         raise AssertionError("forked on a refused root")
 
     monkeypatch.setenv("CLAUDE_CODE_TMPDIR", str(base))
+    _use_roots(monkeypatch, roots)
     monkeypatch.setattr(pst.os, "getuid", lambda: uid)
     monkeypatch.setattr(pst.os, "fork", no_fork)
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"session_id": "x"}'))
@@ -418,6 +438,97 @@ def test_the_parent_returns_at_once_and_prunes_nothing(
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"session_id": "x"}'))
     pst.main()
     assert session.is_dir()
+
+
+def _bases(tmp_path: Path) -> list[Path]:
+    """Two fresh base dirs under *tmp_path*."""
+    bases = [tmp_path / "one", tmp_path / "two"]
+    for base in bases:
+        base.mkdir()
+    return bases
+
+
+def test_the_parent_closes_every_root_fd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    roots = [_root(base) for base in _bases(tmp_path)]
+    sessions = [_session(root, _IDS[0]) for root in roots]
+    opened: list[int] = []
+    closed: list[int] = []
+    open_root, close = pst.open_root, os.close
+
+    def opening(path: Path) -> int | None:
+        fd = open_root(path)
+        if fd is not None:
+            opened.append(fd)
+        return fd
+
+    def closing(fd: int) -> None:
+        closed.append(fd)
+        close(fd)
+
+    _use_roots(monkeypatch, roots)
+    monkeypatch.setattr(pst, "open_root", opening)
+    monkeypatch.setattr(pst.os, "close", closing)
+    monkeypatch.setattr(pst.os, "fork", lambda: 4242)
+    monkeypatch.setattr(sys, "stdin", io.StringIO('{"session_id": "x"}'))
+    pst.main()
+    assert len(opened) == 2
+    assert closed == opened
+    assert all(session.is_dir() for session in sessions)
+
+
+def test_every_safe_root_is_pruned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    roots = [_root(base) for base in _bases(tmp_path)]
+    sessions = [_session(root, _IDS[0]) for root in roots]
+    _main(monkeypatch, tmp_path, roots=roots)
+    assert not any(session.exists() for session in sessions)
+
+
+def test_a_missing_or_refused_root_does_not_stop_the_safe_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    one, two, three = (tmp_path / n for n in ("one", "two", "three"))
+    for base in (one, two, three):
+        base.mkdir()
+    safe = _root(two)
+    loose = _root(three, 0o777)
+    kept = _session(loose, _IDS[0])
+    gone = _session(safe, _IDS[0])
+    roots = [one / f"claude-{os.getuid()}", loose, safe]
+    _main(monkeypatch, tmp_path, roots=roots)
+    assert kept.is_dir()
+    assert not gone.exists()
+
+
+def test_with_every_root_refused_main_does_not_fork(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    roots = [base / f"claude-{os.getuid()}" for base in _bases(tmp_path)]
+    _main_refuses(monkeypatch, tmp_path, os.getuid(), roots=roots)
+
+
+def test_a_failing_sweep_of_one_root_does_not_stop_the_next(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    roots = [_root(base) for base in _bases(tmp_path)]
+    first, second = (_session(root, _IDS[0]) for root in roots)
+    real = pst.prune
+    calls: list[int] = []
+
+    def flaky(fd: int, keep: set[str], cutoff: float) -> None:
+        calls.append(fd)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        real(fd, keep, cutoff)
+
+    monkeypatch.setattr(pst, "prune", flaky)
+    _main(monkeypatch, tmp_path, roots=roots)
+    assert len(calls) == 2
+    assert first.is_dir()
+    assert not second.exists()
 
 
 def test_a_failing_sweep_still_ends_the_child(

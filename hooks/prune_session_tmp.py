@@ -4,23 +4,26 @@
 Claude Code keeps each session's scratchpad and task outputs under
 ``<root>/<project-dir>/<session-id>/`` and removes none of it when the
 session ends; on a tmpfs ``/tmp`` that fills the volume, and from then on
-every tool call loses its output. ``<root>`` is ``claude-<uid>`` inside
-``CLAUDE_CODE_TMPDIR``, else inside Bun's ``os.tmpdir()``: the first
-non-empty ``TMPDIR``, ``TMP``, ``TEMP``, else ``/tmp``, joined lexically
-the way Node's ``path.join`` does. A ``CLAUDE_CODE_TMPDIR`` set in a
-settings file's ``env`` reaches hooks too. Python's ``tempfile`` reads the
-variables in another order and probes writability, so it is not used.
+every tool call loses its output. A root is ``claude-<uid>`` inside a base
+dir. With ``CLAUDE_CODE_TMPDIR`` set and non-empty it is the only base.
+Otherwise there are two: the first non-empty ``TMPDIR``, ``TMP``, ``TEMP``
+(if any is set), and ``/tmp``. Claude Code 2.1.310 on Linux was seen to
+follow the first; 2.1.332 on macOS was seen to ignore ``TMPDIR`` and use
+``/tmp`` (``/private/tmp`` there); both honour ``CLAUDE_CODE_TMPDIR``.
+Every root that passes the checks below is swept. Bases are joined
+lexically, the way Node's ``path.join`` does. A ``CLAUDE_CODE_TMPDIR`` set
+in a settings file's ``env`` reaches hooks too. Python's ``tempfile`` reads
+the variables in another order and probes writability, so it is not used.
 
 That layout, the root resolution and the session registry were checked
-against Claude Code 2.1.310, on Linux. On macOS the ``/var/folders/…``
-``TMPDIR`` resolution is read from code, not run (tracked in #73). Under
-Codex the hook resolves the root from Codex's own environment: a
-``CLAUDE_CODE_TMPDIR`` set in a Claude Code settings file does not reach it.
+against those two versions. Under Codex the hook resolves the roots from
+Codex's own environment: a ``CLAUDE_CODE_TMPDIR`` set in a Claude Code
+settings file does not reach it.
 
 A session dir is removed when its name is a session id, it is neither this
 session nor one Claude Code's registry lists under a running pid, and
 nothing in it changed for ``MAX_AGE_DAYS``, nothing on another filesystem
-included. The root and each project dir are pinned by fd and opened
+included. Each root and each project dir are pinned by fd and opened
 ``O_NOFOLLOW``, and every later step works on names relative to those fds,
 so no symlink inside the tree is followed and a swap after the check
 redirects nothing. A root writable by group or others, or not a real
@@ -53,17 +56,23 @@ SESSION_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
-def temp_root() -> Path:
-    """Claude Code's per-uid temp root, resolved the way it resolves it."""
+def temp_roots() -> list[Path]:
+    """Candidate per-uid temp roots, in sweep order, without duplicates.
+
+    The override alone when set; else the ``TMPDIR``/``TMP``/``TEMP`` base
+    (if any) and ``/tmp``.
+    """
     env = os.environ
-    base = (
-        env.get("CLAUDE_CODE_TMPDIR")
-        or env.get("TMPDIR")
-        or env.get("TMP")
-        or env.get("TEMP")
-        or "/tmp"
+    override = env.get("CLAUDE_CODE_TMPDIR")
+    bases = (
+        [override]
+        if override
+        else [env.get("TMPDIR") or env.get("TMP") or env.get("TEMP"), "/tmp"]
     )
-    return Path(os.path.normpath(base), f"claude-{os.getuid()}")
+    name = f"claude-{os.getuid()}"
+    return list(
+        dict.fromkeys(Path(os.path.normpath(b), name) for b in bases if b)
+    )
 
 
 def open_root(path: Path) -> int | None:
@@ -208,11 +217,12 @@ def prune(root_fd: int, keep: set[str], cutoff: float) -> None:
 
 def main() -> None:
     current = str(read_payload().get("session_id") or "")
-    root_fd = open_root(temp_root())
-    if root_fd is None:
+    fds = [fd for fd in map(open_root, temp_roots()) if fd is not None]
+    if not fds:
         return
     if os.fork() != 0:
-        os.close(root_fd)
+        for fd in fds:
+            os.close(fd)
         return
     # Detached before the walk: the client waits for the hook's stdout to
     # close, so the child holds none of the hook's streams, and in a
@@ -225,7 +235,12 @@ def main() -> None:
         os.close(devnull)
         os.setsid()
         cutoff = time.time() - MAX_AGE_DAYS * 86400
-        prune(root_fd, {current, *live_sessions()}, cutoff)
+        keep = {current, *live_sessions()}
+        for fd in fds:
+            try:
+                prune(fd, keep, cutoff)
+            except Exception:  # noqa: BLE001, S112 - the next root still runs
+                continue
     except Exception:  # noqa: BLE001, S110 - no one to tell; ends below
         pass
     finally:
