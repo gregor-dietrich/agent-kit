@@ -239,7 +239,7 @@ def _main(
 def _main_refuses(
     monkeypatch: pytest.MonkeyPatch,
     base: Path,
-    uid: int,
+    uid: int | None = None,
     roots: list[Path] | None = None,
 ) -> None:
     """Run main() on *base*, or on *roots* when given; it must not fork."""
@@ -248,7 +248,8 @@ def _main_refuses(
         raise AssertionError("forked on a refused root")
 
     _use_roots(monkeypatch, base, roots)
-    monkeypatch.setattr(pst.os, "getuid", lambda: uid)
+    if uid is not None:
+        monkeypatch.setattr(pst.os, "getuid", lambda: uid)
     monkeypatch.setattr(pst.os, "fork", no_fork)
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"session_id": "x"}'))
     pst.main()
@@ -443,17 +444,6 @@ def test_a_dir_swapped_for_a_symlink_deletes_nothing_outside(
     assert (target / "tasks" / "a.output").is_file()
 
 
-def test_the_parent_returns_at_once_and_prunes_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    session = _session(_root(tmp_path), _IDS[0])
-    monkeypatch.setenv("CLAUDE_CODE_TMPDIR", str(tmp_path))
-    monkeypatch.setattr(pst.os, "fork", lambda: 4242)
-    monkeypatch.setattr(sys, "stdin", io.StringIO('{"session_id": "x"}'))
-    pst.main()
-    assert session.is_dir()
-
-
 def _bases(tmp_path: Path) -> list[Path]:
     """Two fresh base dirs under *tmp_path*."""
     bases = [tmp_path / "one", tmp_path / "two"]
@@ -469,7 +459,7 @@ def _fork_fails() -> int:
 @pytest.mark.parametrize(
     "fork", [lambda: 4242, _fork_fails], ids=["parent", "fork-failed"]
 )
-def test_with_no_child_every_root_fd_is_closed_and_nothing_pruned(
+def test_a_parent_or_a_failed_fork_closes_every_root_fd_and_prunes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fork: Callable[[], int]
 ) -> None:
     roots = [_root(base) for base in _bases(tmp_path)]
@@ -488,10 +478,19 @@ def test_with_no_child_every_root_fd_is_closed_and_nothing_pruned(
         closed.append(fd)
         close(fd)
 
+    def child_path(*_: object) -> None:
+        # In the runner the child's steps would take its streams and end
+        # it with status 0; dup2 is only stilled, since pytest's own
+        # capture calls it.
+        raise AssertionError("took the child's path without a child")
+
     _use_roots(monkeypatch, tmp_path, roots)
     monkeypatch.setattr(pst, "open_root", opening)
     monkeypatch.setattr(pst.os, "close", closing)
     monkeypatch.setattr(pst.os, "fork", fork)
+    monkeypatch.setattr(pst.os, "dup2", lambda *_: 0)
+    monkeypatch.setattr(pst.os, "setsid", child_path)
+    monkeypatch.setattr(pst.os, "_exit", child_path)
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"session_id": "x"}'))
     pst.main()
     assert len(opened) == 2
@@ -528,7 +527,7 @@ def test_with_every_root_refused_main_does_not_fork(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     roots = [base / f"claude-{os.getuid()}" for base in _bases(tmp_path)]
-    _main_refuses(monkeypatch, tmp_path, os.getuid(), roots=roots)
+    _main_refuses(monkeypatch, tmp_path, roots=roots)
 
 
 def test_a_failing_sweep_of_one_root_does_not_stop_the_next(

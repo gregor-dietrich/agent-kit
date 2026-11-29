@@ -10,10 +10,10 @@ bases are the first non-empty ``TMPDIR``, ``TMP`` or ``TEMP``, if any, then
 ``/tmp``. Claude Code 2.1.310 on Linux was seen to follow the first;
 2.1.332 on macOS was seen to ignore ``TMPDIR`` and use ``/tmp``
 (``/private/tmp`` there); both honour ``CLAUDE_CODE_TMPDIR``. Every root
-that passes the checks below is swept. Bases are joined lexically, the way
-Node's ``path.join`` does. A ``CLAUDE_CODE_TMPDIR`` set in a settings
-file's ``env`` reaches hooks too. Python's ``tempfile`` reads the variables
-in another order and probes writability, so it is not used.
+that passes the checks below is swept. Bases are joined lexically. A
+``CLAUDE_CODE_TMPDIR`` set in a settings file's ``env`` reaches hooks too.
+Python's ``tempfile`` reads the variables in another order and probes
+writability, so it is not used.
 
 That layout, the root resolution and the session registry were checked
 against 2.1.310 on Linux and 2.1.332 on macOS. Under Codex the hook
@@ -33,13 +33,14 @@ detached child, so the hook returns at once whatever the tree's size.
 
 Accepted risks. The registry is read only from this config dir, so a
 session of another profile or namespace sharing a swept root is protected
-only by the age threshold; so is every running session where a settings
-file's ``env`` points ``CLAUDE_CONFIG_DIR`` elsewhere. A session resumed
-while another session's sweep runs can lose output written in that window,
-which needs it to have been idle for ``MAX_AGE_DAYS``. A registry that
-changes shape protects nothing, leaving the age threshold. The root checks
-read mode bits alone, so an ACL that lets another principal write to a root
-(macOS keeps those outside the mode) goes unseen; the walk still never
+only by the age threshold. A ``CLAUDE_CONFIG_DIR`` set in a settings file's
+``env`` reaches hooks too, and the registry is then read there, which may
+not be where Claude Code keeps it. A session resumed while another
+session's sweep runs can lose output written in that window, which needs it
+to have been idle for ``MAX_AGE_DAYS``. A registry that changes shape
+protects nothing, leaving the age threshold. The root checks judge write
+access by mode bits alone, so an ACL that lets another principal write to a
+root (macOS keeps those outside the mode) goes unseen; the walk still never
 leaves the tree.
 
 Pinned by tests/hooks/test_prune_session_tmp.py.
