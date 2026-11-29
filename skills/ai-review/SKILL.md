@@ -264,10 +264,13 @@ order:
   as the client's own background task (Claude Code:
   `run_in_background`), never as `nohup … &` or `setsid` inside a
   foreground call: a foreground call may time out early, and a detached
-  job sends no completion notice. Wait for that notice. A watcher, where
-  one is unavoidable, keys on the bridge's PID (`kill -0 <pid>`) or an
-  exit-status file, never on `pgrep -f`, which matches the watcher's own
-  command line, and runs under `timeout` sized to the review. Pass
+  job sends no completion notice. Wait for the task's completion notice.
+  Where the client sends none, have the launch write the bridge's exit
+  status to a file (`…; echo $? > <status-file>`) and poll for that file,
+  never with `pgrep -f`, which matches the poller's own command line.
+  Give the poll a deadline past the bridge's own bound
+  (`AGY_AGENT_TIMEOUT` or `CODEX_AGENT_TIMEOUT`, 7200 s by default): a
+  poll that runs out leaves the bridge's status unknown. Pass
   `<transcript-file>` as a fresh scratchpad path that does not exist yet.
   Read the bridge's stdout (the verified answer) and its short stderr
   lines, never the transcript wholesale. Each bridge checks its own
