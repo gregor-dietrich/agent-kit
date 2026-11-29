@@ -261,8 +261,14 @@ order:
 
   From Claude Code, when both `agy-bridge` and `codex-bridge` exist,
   prefer `agy-bridge`. Run the selected bridge from inside the project
-  in the background (a foreground shell call may time out early), with
-  `<transcript-file>` a fresh scratchpad path that does not exist yet.
+  as the client's own background task (Claude Code:
+  `run_in_background`), never as `nohup … &` or `setsid` inside a
+  foreground call: a foreground call may time out early, and a detached
+  job sends no completion notice. Wait for that notice. A watcher, where
+  one is unavoidable, keys on the bridge's PID (`kill -0 <pid>`) or an
+  exit-status file, never on `pgrep -f`, which matches the watcher's own
+  command line, and runs under `timeout` sized to the review. Pass
+  `<transcript-file>` as a fresh scratchpad path that does not exist yet.
   Read the bridge's stdout (the verified answer) and its short stderr
   lines, never the transcript wholesale. Each bridge checks its own
   opt-in file and exits 2 without it. Any non-zero exit means this stage
