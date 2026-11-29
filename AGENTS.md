@@ -117,10 +117,10 @@ that can break silently.
   `tests/test_release_snippet.py` needs git 2.35 or later and
   ssh-keygen (OpenSSH 8.2 or later), and fails without them. Where
   `/bin/bash` is a real bash 3.2 (stock macOS), `tests/scripts` runs
-  each bridge test twice, under the PATH's bash and under that 3.2, the
-  floor both bridges' headers claim; elsewhere that leg is not
-  generated and one skipped test says why, so CI, on Linux, does not
-  run it (#37).
+  each bridge test under it, the floor both bridges' headers claim, and
+  under the PATH's bash too where that is another one; elsewhere that
+  leg is not generated and one skipped test says why, so CI, on Linux,
+  does not run it (#37).
 - `make lint` — `lint-repo`, then ruff (80 columns, E501 included;
   target py310, the hooks' floor, and py313 for `tests/`), vulture,
   and devkit's anchored-match and copy-paste gates (`devkit.toml`).
