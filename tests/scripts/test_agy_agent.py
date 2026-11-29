@@ -17,6 +17,7 @@ import stat
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -28,7 +29,6 @@ _SCRIPT = _ROOT / "scripts" / "agy-agent.sh"
 _FIXTURE = Path(__file__).parent / "fixtures" / "agy_stream_json_1.5.18.jsonl"
 _TOOLS = (
     "awk",
-    "bash",
     "cat",
     "dirname",
     "git",
@@ -220,7 +220,7 @@ class Bridge:
 
 
 @pytest.fixture
-def bridge(tmp_path: Path) -> Bridge:
+def bridge(tmp_path: Path, bash: str) -> Bridge:
     tmp_path = tmp_path.resolve()
     kit = tmp_path / "kit"
     (kit / "scripts").mkdir(parents=True)
@@ -246,6 +246,7 @@ def bridge(tmp_path: Path) -> Bridge:
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
+    (bin_dir / "bash").symlink_to(bash)
     for tool in _TOOLS:
         found = shutil.which(tool)
         assert found, f"missing required tool on PATH: {tool}"
@@ -255,9 +256,7 @@ def bridge(tmp_path: Path) -> Bridge:
     (bin_dir / "python3").symlink_to(sys.executable)
 
     agy_bin = bin_dir / "agy"
-    agy_bin.write_text(
-        _FAKE_AGY.replace("@BASH@", str(shutil.which("bash"))), encoding="utf-8"
-    )
+    agy_bin.write_text(_FAKE_AGY.replace("@BASH@", bash), encoding="utf-8")
     agy_bin.chmod(agy_bin.stat().st_mode | stat.S_IXUSR)
 
     tmp_dir = tmp_path / "tmp"
@@ -286,6 +285,12 @@ def bridge(tmp_path: Path) -> Bridge:
     return Bridge(
         wrapper, kit, project, prompt, opt_in, fake, bin_dir, tmp_dir, env
     )
+
+
+def test_runs_under_the_legs_bash(
+    bridge: Bridge, assert_bash_leg: Callable[[dict[str, str], Path], None]
+) -> None:
+    assert_bash_leg(bridge.env, bridge.wrapper)
 
 
 def test_verified_run_prints_response_and_tokens(bridge: Bridge) -> None:

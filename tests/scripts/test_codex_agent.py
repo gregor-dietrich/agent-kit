@@ -16,6 +16,7 @@ import signal
 import stat
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -26,7 +27,6 @@ _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _ROOT / "scripts" / "codex-agent.sh"
 _FIXTURE = Path(__file__).parent / "fixtures" / "codex_exec_stderr_0.160.0.txt"
 _TOOLS = (
-    "bash",
     "cat",
     "dirname",
     "git",
@@ -166,10 +166,11 @@ class Bridge:
 
 
 @pytest.fixture
-def bridge(tmp_path: Path) -> Bridge:
+def bridge(tmp_path: Path, bash: str) -> Bridge:
     tmp_path = tmp_path.resolve()
     tools = tmp_path / "tools"
     tools.mkdir()
+    (tools / "bash").symlink_to(bash)
     for tool in _TOOLS:
         found = shutil.which(tool)
         assert found, f"test needs {tool} on PATH"
@@ -180,7 +181,7 @@ def bridge(tmp_path: Path) -> Bridge:
     fake_bin.mkdir()
     fake.mkdir()
     codex = fake_bin / "codex"
-    codex.write_text(_FAKE_CODEX.format(bash=shutil.which("bash")))
+    codex.write_text(_FAKE_CODEX.format(bash=bash))
     codex.chmod(0o755)
     (fake / "version").write_text("codex-cli 0.160.0\n")
     (fake / "message").write_text(_MESSAGE)
@@ -215,6 +216,12 @@ def bridge(tmp_path: Path) -> Bridge:
     )
     (project / "prompt.md").write_text(_PROMPT)
     return Bridge(kit, project, fake, tmp_path / "tmp", env)
+
+
+def test_runs_under_the_legs_bash(
+    bridge: Bridge, assert_bash_leg: Callable[[dict[str, str], Path], None]
+) -> None:
+    assert_bash_leg(bridge.env, bridge.kit / "scripts" / _SCRIPT.name)
 
 
 # --- a verified run -----------------------------------------------------
