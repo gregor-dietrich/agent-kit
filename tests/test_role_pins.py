@@ -709,7 +709,7 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         pytest.param(
             "skills/next/SKILL.md",
             "for every other session the pick authorises only its prompt",
-            id="next-local-pick-authorises-no-remote-push",
+            id="next-pick-authorises-only-other-sessions-prompts",
         ),
         pytest.param(
             "skills/next/SKILL.md",
@@ -725,6 +725,21 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             "skills/next/SKILL.md",
             "and adds no item to them",
             id="next-handed-off-session-adds-no-item",
+        ),
+        pytest.param(
+            "skills/next/SKILL.md",
+            "it presents them for confirmation, with every directive it finds",
+            id="next-chosen-prs-are-confirmed-with-their-directives",
+        ),
+        pytest.param(
+            "skills/next/SKILL.md",
+            "It never carries `--vms`",
+            id="next-handoff-prompt-never-fans-out",
+        ),
+        pytest.param(
+            "skills/next/SKILL.md",
+            "run one after another",
+            id="next-sessions-on-one-machine-run-in-order",
         ),
         pytest.param(
             "skills/wrap-up/SKILL.md",
