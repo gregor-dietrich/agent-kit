@@ -707,6 +707,26 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             id="next-names-what-a-pick-authorises",
         ),
         pytest.param(
+            "skills/next/SKILL.md",
+            "for every other session the pick authorises only its prompt",
+            id="next-local-pick-authorises-no-remote-push",
+        ),
+        pytest.param(
+            "skills/next/SKILL.md",
+            "no item is in two shares",
+            id="next-shares-are-disjoint",
+        ),
+        pytest.param(
+            "skills/next/SKILL.md",
+            "A prompt quotes no tracker text",
+            id="next-handoff-prompt-quotes-no-tracker-text",
+        ),
+        pytest.param(
+            "skills/next/SKILL.md",
+            "and adds no item to them",
+            id="next-handed-off-session-adds-no-item",
+        ),
+        pytest.param(
             "skills/wrap-up/SKILL.md",
             "Nothing is edited or filed unapproved.",
             id="wrap-up-waits-for-approval",

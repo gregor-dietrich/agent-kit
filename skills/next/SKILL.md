@@ -1,13 +1,13 @@
 ---
 name: next
-description: "Takes a goal from the tracker to opened PRs: a milestone, a set of issues or a goal in prose, or no goal at all. Reads the tracker's open issues, presents options for bundling the work into subagent dispatches and one or more PRs with a recommendation, and once the operator chooses, runs /agent-kit:plan-create where a design is still open, /agent-kit:plan-run, the push gate, the push and the PRs. With --review, /agent-kit:ai-review auto and its fixes run before the push, and the PR records it. Use whenever asked to work through or land a milestone, to pick up the open issues, or to take a goal from plan to PR."
-argument-hint: "[milestone | issue #s | a goal in prose] [--review]"
+description: "Takes a goal from the tracker to opened PRs: a milestone, a set of issues or a goal in prose, or no goal at all. Reads the tracker's open issues, presents options for bundling the work into subagent dispatches and one or more PRs with a recommendation, and once the operator chooses, runs /agent-kit:plan-create where a design is still open, /agent-kit:plan-run, the push gate, the push and the PRs. With --review, /agent-kit:ai-review auto and its fixes run before the push, and the PR records it. Use whenever asked to work through or land a milestone, to pick up the open issues, or to take a goal from plan to PR. With --vms <n>, it shares the PRs among n machines, this one included, and writes an /agent-kit:next prompt for each session it does not run."
+argument-hint: "[milestone | issue #s | a goal in prose] [--review] [--vms <n>]"
 ---
 
 Take the next piece of work to opened PRs: **$ARGUMENTS**
 
-(With no goal given, discover one: see Stage 0, "No goal". `--review` may
-come with or without a goal.)
+(With no goal given, discover one: see Stage 0, "No goal". `--review` and
+`--vms <n>` (Stage 1, "Across machines") may come with or without a goal.)
 
 ## Why this skill exists
 
@@ -45,8 +45,9 @@ this skill names a section, and never restate it here.
 
 ## What the invocation asks for
 
-Picking an option in Stage 1 asks for every bundle it names to be
-implemented, committed, pushed and opened as a PR. For
+Picking an option in Stage 1 asks for every bundle it names (with
+`--vms`, every bundle this session runs: Stage 1, "Across machines") to
+be implemented, committed, pushed and opened as a PR. For
 `/agent-kit:plan-run` Stage 4, that covers the push and the PR. It does not
 ask for any tracker mutation beyond opening those PRs and, under
 `--review`, posting their review comments. Filing, closing, labelling,
@@ -182,7 +183,71 @@ text, and start nothing until the operator answers. An answer that
 changes the work set gets the affected part presented again. Do not
 re-present the whole set. The question states what a pick authorises: for
 each PR, one push of its branch to the named remote, the PR opened
-against its base, and under `--review` one review comment.
+against its base, and under `--review` one review comment. With `--vms`,
+that covers the PRs this session runs; for every other session the pick
+authorises only its prompt, and that session's own confirmation
+authorises its PRs.
+
+### Across machines (`--vms <n>`)
+
+`<n>` counts the systems that can run an agent session, this one
+included, and defaults to 1, which is everything above. A value that is
+not a whole number of at least 1 gets a question, as a goal that does not
+resolve does.
+
+With `<n>` above 1, items bundle into PRs exactly as above: the count
+decides only which machine runs each PR, never how the work is cut. Each
+option also splits its PRs into shares, at most one per machine, a share
+being the PRs one machine runs, in sessions of a few PRs each, as the
+paragraph on long sessions above sets out:
+
+- this machine's share holds every bundle that rests on what only this
+  machine has, such as a leftover plan file or a local branch Stage 0
+  found. Stage 0 cannot see another machine's leftovers: the operator,
+  who knows them, moves such an item into that machine's share;
+- a stacked PR goes in its parent's share and session, after it;
+- no item is in two shares: no session can see another machine's
+  unpushed branch, so the shares handed out are the only guard;
+- sessions on one machine share its checkout and run one after another;
+- each PR's plan is made in the session that runs it (Stage 2), since a
+  plan file does not reach another machine. The option says which PRs
+  need one.
+
+If the work makes fewer shares than `<n>` (a stack is one share), say so
+in one sentence and write only the prompts needed: no PR is split to fill
+a machine. If it needs more than `<n>` sessions, the options offer a
+named subset now, listing the rest as left out, or several sessions on a
+machine, run in order.
+
+Once the operator picks, end the turn with one prompt for every session
+this one does not run, each in its own code block on one line, and start
+this machine's first session on the operator's next message. A prompt
+quotes no tracker text: it cites issues and comments by number or link.
+It carries only its own session's PRs: its label (share and session),
+the repository as its forge path (a remote's name can differ on another
+machine), each PR's items in order with its base and push target, which
+PRs need a plan, the operator's Stage 1 answers that bear on them (an
+item cut, a directive confirmed here and cited by link), and `--review`
+exactly when this invocation had it. It never carries `--vms`, so no
+session it starts fans out again. Its shape, wrapped here for width,
+where `<s>` is the number of shares and `<m>` that share's sessions:
+
+```text
+/agent-kit:next Share <k> of <s>, session <i> of <m>, in
+<host>/<owner>/<repo>: #<a> and #<b> as one PR on base <branch>, then
+#<c> as a PR stacked on it, all pushed to <host>/<owner>/<repo>; #<a>
+needs a plan. Leave out <a part the operator cut>. Already confirmed:
+<comment link>. Other sessions run in parallel: add no item. --review
+```
+
+The session a prompt starts treats its PRs as one bundle already chosen
+(above): it presents them for confirmation, with every directive it
+finds, the cited ones included, and adds no item to them. That
+confirmation authorises those PRs, as a pick does here.
+
+In Stage 3, each PR handed to another session gets the status line
+`handed to share <k>, session <i>`, its state unknown here, and the cost
+report covers this session's dispatches only.
 
 ## Stage 2 — Each PR, in the chosen order
 
