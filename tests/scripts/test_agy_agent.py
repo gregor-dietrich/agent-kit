@@ -1314,8 +1314,7 @@ def test_a_failed_watcher_is_noted_and_verification_decides(
     assert res.returncode == 0, res.stderr
     assert res.stdout == _MESSAGE
     assert (
-        "NOTE: the stream watcher failed (status 9); "
-        "this run had no early stop.\n"
+        f"NOTE: {_WATCHER_FAILED} (status 9); this run had no early stop.\n"
     ) in res.stderr
 
 
