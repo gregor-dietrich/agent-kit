@@ -471,12 +471,20 @@ def is_antigravity_payload(payload: dict[str, Any]) -> bool:
     )
 
 
+def claude_config_dir() -> Path:
+    """Claude Code's config dir: ``CLAUDE_CONFIG_DIR``, else ``~/.claude``.
+
+    Raises ``RuntimeError`` where there is no home directory to find.
+    """
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
 def read_payload() -> dict[str, Any]:
     """The hook payload from stdin; exits 0 when there is none."""
     global _ANTIGRAVITY_MODE
     try:
         data: Any = json.load(sys.stdin)
-    except (json.JSONDecodeError, OSError, AttributeError):
+    except (ValueError, OSError, AttributeError, RecursionError):
         sys.exit(0)  # empty/malformed/unexpected input — never block
     if not isinstance(data, dict):
         sys.exit(0)

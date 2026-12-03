@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
-"""SessionStart hook: report an agent-kit install other than the documented.
+"""SessionStart hook: report an undocumented agent-kit install.
 
 The documented install is user scope only, from a marketplace source that
-carries a ``ref`` (README, "Installing"). Two deviations are reported, each
-as one fixed line that never echoes a value read from a file (a marketplace
-URL can carry a credential, a path is untrusted text in context):
+carries a ``ref`` the clone follows (README, "Installing"). Three
+deviations are reported, each as one fixed line that never echoes a value
+read from a file (a marketplace URL can carry a credential, a path is
+untrusted text in context):
 
-* the session's checkout declares agent-kit in ``.claude/settings.json`` or
-  holds a project-scope install record for it;
+* the session's directory declares agent-kit in ``.claude/settings.json``
+  or holds a project-scope install record for it;
 * Claude Code's agent-kit marketplace source has no ``ref``, so the install
-  tracks unreleased ``main``.
+  tracks unreleased ``main``;
+* the source has a ``ref`` but the marketplace clone's ``.git/HEAD`` is on
+  another branch.
 
-This reads Claude Code internals, ``plugins/installed_plugins.json`` and
-``plugins/known_marketplaces.json`` in its config dir, as measured on
-Claude Code 2.1.336. When they move, the readers see a shape they do not
-know and the hook goes quiet. It also goes quiet outside Claude Code, which
-it recognises by the payload's ``transcript_path`` lying under the config
-dir (Codex keeps its transcripts under ``~/.codex/sessions``). Every reader
+This reads Claude Code internals, as measured on Claude Code 2.1.336:
+``plugins/installed_plugins.json`` and ``plugins/known_marketplaces.json``
+in its config dir, and the marketplace clone's ``.git/HEAD``. When a file
+or key moves, the readers see a shape they do not know and the hook goes
+quiet, except that a ``ref`` renamed to another key reads as no ref. It
+also goes quiet outside Claude Code, which it recognises by the payload's
+``transcript_path`` lying under the config dir (Codex keeps its transcripts
+under ``$CODEX_HOME/sessions``, ``~/.codex`` by default). Every reader
 fails open: no file, no JSON, or any other shape is simply "no". Nothing is
 written, forked or fetched.
 
@@ -28,36 +33,66 @@ import os
 from pathlib import Path
 from typing import Any
 
-from hook_lib import read_payload
+from hook_lib import claude_config_dir, read_payload
 
 PLUGIN = "agent-kit@agent-kit"
 MARKETPLACE = "agent-kit"
 
 SCOPE_NOTICE = (
-    "agent-kit install check: this checkout declares agent-kit in "
+    "agent-kit install check: the session's directory declares agent-kit in "
     "`.claude/settings.json` or holds a project-scope install record for "
-    "it. agent-kit belongs at user scope only. The cleanup in agent-kit's "
-    'README, "Installing", edits that tracked file: report this to the '
-    "user rather than running it."
+    "it. agent-kit belongs at user scope only. Report this to the user "
+    "rather than running the cleanup in agent-kit's README, "
+    '"Installing": it can change a tracked file.'
 )
 REF_NOTICE = (
     "agent-kit install check: Claude Code's agent-kit marketplace has no "
     "`ref`, so this install tracks unreleased `main`. Report this to the "
-    'user; agent-kit\'s README, "Installing", gives the repair.'
+    "user rather than running the repair in agent-kit's README, "
+    '"Installing".'
 )
+OFF_REF_NOTICE = (
+    "agent-kit install check: Claude Code's agent-kit marketplace clone is "
+    "not on the branch its `ref` names, so this install does not follow "
+    "that ref. Report this to the user rather than running the repair in "
+    'agent-kit\'s README, "Installing".'
+)
+HEAD_PREFIX = "ref: refs/heads/"
 
 
-def config_dir() -> Path:
-    """Claude Code's config dir: ``CLAUDE_CONFIG_DIR``, else ``~/.claude``."""
-    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+def _read(path: Path) -> str | None:
+    """The text of the regular file *path*, or None when unreadable.
+
+    A settings file belongs to whatever checkout the session opened, so a
+    symlink to a device or a FIFO must neither hang nor exhaust memory.
+    """
+    try:
+        return path.read_text(encoding="utf-8") if path.is_file() else None
+    except (OSError, ValueError):  # UnicodeDecodeError too
+        return None
 
 
 def _load(path: Path) -> Any:
     """The JSON in *path*, or None when it is missing or unreadable."""
+    text = _read(path)
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError):  # UnicodeDecodeError too
+        return None if text is None else json.loads(text)
+    except (ValueError, RecursionError):
         return None
+
+
+def _entry(config: Path) -> dict[str, Any]:
+    """The agent-kit entry of ``known_marketplaces.json``, or ``{}``."""
+    data = _load(config / "plugins" / "known_marketplaces.json")
+    entry = data.get(MARKETPLACE) if isinstance(data, dict) else None
+    return entry if isinstance(entry, dict) else {}
+
+
+def _git_source(entry: dict[str, Any]) -> dict[str, Any]:
+    """The entry's source when it is a git source, else ``{}``."""
+    source = entry.get("source")
+    ok = isinstance(source, dict) and source.get("source") == "git"
+    return source if ok else {}
 
 
 def in_claude_code(payload: dict[str, Any], config: Path) -> bool:
@@ -78,14 +113,13 @@ def declared_here(cwd: str) -> bool:
 
 
 def recorded_here(config: Path, cwd: str) -> bool:
-    """Whether a non-user-scope install record names *cwd* as its project."""
+    """Whether a project-scope install record names *cwd*."""
     data = _load(config / "plugins" / "installed_plugins.json")
     plugins = data.get("plugins") if isinstance(data, dict) else None
     records = plugins.get(PLUGIN) if isinstance(plugins, dict) else None
     return isinstance(records, list) and any(
         isinstance(r, dict)
-        and isinstance(r.get("scope"), str)
-        and r["scope"] != "user"
+        and r.get("scope") == "project"
         and r.get("projectPath") == cwd
         for r in records
     )
@@ -93,14 +127,32 @@ def recorded_here(config: Path, cwd: str) -> bool:
 
 def tracks_main(config: Path) -> bool:
     """Whether the agent-kit marketplace is a git source without a ref."""
-    data = _load(config / "plugins" / "known_marketplaces.json")
-    entry = data.get(MARKETPLACE) if isinstance(data, dict) else None
-    source = entry.get("source") if isinstance(entry, dict) else None
-    return (
-        isinstance(source, dict)
-        and source.get("source") == "git"
-        and "ref" not in source
-    )
+    source = _git_source(_entry(config))
+    return bool(source) and "ref" not in source
+
+
+def off_ref(config: Path) -> bool:
+    """Whether the marketplace clone is on another branch than its ref."""
+    entry = _entry(config)
+    ref = _git_source(entry).get("ref")
+    where = entry.get("installLocation")
+    if not (
+        isinstance(ref, str)
+        and ref
+        and isinstance(where, str)
+        and os.path.isabs(where)
+    ):
+        return False
+    head = (_read(Path(where, ".git", "HEAD")) or "").strip()
+    return head.startswith(HEAD_PREFIX) and head[len(HEAD_PREFIX) :] != ref
+
+
+def _is_config(cwd: str, config: Path) -> bool:
+    """Whether the session's ``.claude`` is the config dir itself."""
+    try:
+        return Path(cwd, ".claude").resolve() == config.resolve()
+    except (OSError, ValueError, RuntimeError):
+        return False
 
 
 def notices(payload: dict[str, Any], config: Path) -> list[str]:
@@ -109,19 +161,23 @@ def notices(payload: dict[str, Any], config: Path) -> list[str]:
         return []
     cwd = payload.get("cwd")
     found = []
-    if isinstance(cwd, str) and (
-        declared_here(cwd) or recorded_here(config, cwd)
+    if (
+        isinstance(cwd, str)
+        and not _is_config(cwd, config)
+        and (declared_here(cwd) or recorded_here(config, cwd))
     ):
         found.append(SCOPE_NOTICE)
     if tracks_main(config):
         found.append(REF_NOTICE)
+    if off_ref(config):
+        found.append(OFF_REF_NOTICE)
     return found
 
 
 def main() -> None:
     payload = read_payload()
     try:
-        config = config_dir()
+        config = claude_config_dir()
     except RuntimeError:  # no home directory to find the config dir in
         return
     for line in notices(payload, config):

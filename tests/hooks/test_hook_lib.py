@@ -5,6 +5,7 @@ here blinds all of them at once — and a blind PreToolUse guard fails open,
 silently. The guard suites cover it end to end; these name the cases.
 """
 
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -267,9 +268,10 @@ def test_a_relative_edit_path_resolves_against_the_payload_cwd(
 #
 # Every other test builds its payloads from the same assumption the hooks
 # make, so the suite alone could not detect a schema mismatch. These were
-# captured from a live Codex session (codex-cli 0.160.0) by wrapping the
-# registered hooks to record their stdin, and sanitised of host paths and
-# session identifiers. Re-capture after a Codex upgrade that touches hooks.
+# captured from a live Codex session (codex-cli 0.160.0; the SessionStart
+# entry on codex-cli 0.173.0) by wrapping the registered hooks to record
+# their stdin, and sanitised of host paths and session identifiers.
+# Re-capture after a Codex upgrade that touches hooks.
 
 
 def test_captured_payloads_name_the_tools_the_guards_branch_on() -> None:
@@ -372,3 +374,42 @@ def test_antigravity_path_and_target_file_handling(tmp_path: Path) -> None:
         },
     }
     assert changed_paths(dup) == [tmp_path / "docs" / "decisions.md"]
+
+
+# --- the config dir and the payload read -----------------------------------
+
+
+def test_the_config_dir_follows_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "c"))
+    assert hook_lib.claude_config_dir() == tmp_path / "c"
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_the_config_dir_defaults_to_the_home_claude_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    if value is None:
+        monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    else:
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", value)
+    assert hook_lib.claude_config_dir() == tmp_path / ".claude"
+
+
+@pytest.mark.parametrize(
+    "stdin",
+    [
+        io.TextIOWrapper(io.BytesIO(b"\xff\xfe{}"), encoding="utf-8"),
+        io.StringIO("[" * 100000),
+    ],
+    ids=["undecodable", "too deep"],
+)
+def test_an_unreadable_payload_exits_zero(
+    stdin: io.TextIOBase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.stdin", stdin)
+    with pytest.raises(SystemExit) as stop:
+        hook_lib.read_payload()
+    assert stop.value.code == 0

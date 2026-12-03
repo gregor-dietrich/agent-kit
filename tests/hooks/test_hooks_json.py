@@ -552,11 +552,14 @@ def _run_install_check(
     path_prefix: Path | None = None,
     extra_env: dict[str, str] | None = None,
     transcript: Path | None = None,
+    record_scope: str = "project",
+    source: dict[str, Any] | None = None,
 ) -> str:
-    """Run the registered check in a checkout holding a project-scope record.
+    """Run the registered check in a directory holding an install record.
 
-    The config dir is a fixture whose marketplace has no ref, so a hook that
-    ran prints both notices; empty stdout is also what one that never ran
+    The config dir is a fixture whose record has *record_scope* and whose
+    marketplace has *source*, by default one with no ref, so a hook that ran
+    prints both notices; empty stdout is also what one that never ran
     prints, which is why callers assert the positive output where it runs.
     """
     config = base / "config"
@@ -569,7 +572,7 @@ def _run_install_check(
             {
                 "plugins": {
                     "agent-kit@agent-kit": [
-                        {"scope": "project", "projectPath": str(repo)}
+                        {"scope": record_scope, "projectPath": str(repo)}
                     ]
                 }
             }
@@ -580,7 +583,8 @@ def _run_install_check(
         json.dumps(
             {
                 "agent-kit": {
-                    "source": {"source": "git", "url": "https://x.test"}
+                    "source": source
+                    or {"source": "git", "url": "https://x.test"}
                 }
             }
         ),
@@ -624,35 +628,8 @@ def test_the_install_check_prints_its_notices(tmp_path: Path) -> None:
 
 
 def test_the_install_check_is_quiet_on_a_clean_config(tmp_path: Path) -> None:
-    config = tmp_path / "config" / "plugins"
-    config.mkdir(parents=True)
-    (config / "known_marketplaces.json").write_text(
-        json.dumps(
-            {"agent-kit": {"source": {"source": "git", "ref": "release"}}}
-        ),
-        encoding="utf-8",
-    )
-    result = subprocess.run(
-        ["sh", "-c", _registered("install-check.sh")],
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "CLAUDE_PLUGIN_ROOT": str(_ROOT),
-            "CLAUDE_CONFIG_DIR": str(tmp_path / "config"),
-        },
-        input=json.dumps(
-            {
-                **_CODEX_SESSION,
-                "cwd": str(tmp_path),
-                "transcript_path": str(tmp_path / "config" / "s.jsonl"),
-            }
-        ),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+    clean = {"source": "git", "url": "https://x.test", "ref": "release"}
+    assert _run_install_check(tmp_path, record_scope="user", source=clean) == ""
 
 
 def test_the_install_check_is_quiet_under_codex(tmp_path: Path) -> None:

@@ -54,7 +54,7 @@ import stat
 import time
 from pathlib import Path
 
-from hook_lib import read_payload
+from hook_lib import claude_config_dir, read_payload
 
 MAX_AGE_DAYS = 4
 SESSION_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
@@ -116,8 +116,7 @@ def live_sessions() -> set[str]:
     """
     live: set[str] = set()
     try:
-        config = os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"
-        entries = list(Path(config, "sessions").glob("*.json"))
+        entries = list((claude_config_dir() / "sessions").glob("*.json"))
     except (OSError, RuntimeError):
         return live
     for entry in entries:
