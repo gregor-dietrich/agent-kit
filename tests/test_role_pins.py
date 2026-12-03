@@ -718,7 +718,7 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/next/SKILL.md",
-            "A prompt quotes no tracker text",
+            "A prompt quotes no tracker text and paraphrases none",
             id="next-handoff-prompt-quotes-no-tracker-text",
         ),
         pytest.param(

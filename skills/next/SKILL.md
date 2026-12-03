@@ -176,11 +176,11 @@ Several PRs in one session make the session long. Where an option carries
 more than a few, offer to run each one as its own `/agent-kit:next`
 invocation in a fresh session instead, one after another. A plan file
 carries over to that session; a `<proposed_plan>` block does not. An
-invocation whose goal names PRs already chosen (a fresh session's above,
-or a prompt's written under "Across machines" below) offers no new
-bundling options: it presents them for confirmation, with every
-directive it finds, and adds no item to them. A leftover plan file or
-branch it names that Stage 0 does not find gets a question.
+invocation whose goal names PRs already chosen (one a fresh session gets
+from the offer above, or a prompt written under "Across machines" below)
+offers no new bundling options: it presents them for confirmation, with
+every directive it finds, and adds no item to them. A leftover plan file
+or branch it names that Stage 0 does not find gets a question.
 
 Put the choice where it can be answered, in a question or in end-of-turn
 text, and start nothing until the operator answers. An answer that
@@ -208,8 +208,8 @@ being the PRs one machine runs, in sessions of a few PRs each:
   machine has, such as a leftover plan file or a local branch Stage 0
   found. Stage 0 cannot see another machine's leftovers: the operator,
   who knows them, moves such an item into that machine's share;
-- a stacked PR, or one whose plan waits on another PR, goes in that PR's
-  share and session, after it;
+- a stacked PR, or one whose plan waits on another PR, goes in the share
+  and session of the PR it stacks on or waits for, after it;
 - no item is in two shares: no session can see another machine's
   unpushed branch, so the shares handed out are the only guard;
 - sessions on one machine use its checkout and run one after another;
@@ -222,12 +222,13 @@ listing the rest as left out, or several sessions on a machine, run in
 order.
 
 Once the operator picks, end the turn with one prompt for every session
-this one does not run, each in its own code block on one line, and a
-last line saying that this machine's first session starts on the
-operator's next message. With no prompt to write, start at once; with no
-PR for this machine, go straight to Stage 3. Once the prompts are out,
-this session changes only its own share: a change to another share's
-PRs is made in that session's own confirmation.
+this one does not run, each in its own code block on one line, and,
+where this machine runs a PR, a last line saying that this machine's
+first session starts on the operator's next message. With no prompt to
+write, start at once; with no PR for this machine, go straight to
+Stage 3, whose report comes before the prompts. Once the prompts are
+out, this session changes only its own PRs: a change to another
+session's PRs is made in that session's own confirmation.
 
 A prompt quotes no tracker text and paraphrases none: it cites issues
 and comments by number or link, and a doc item by path and heading. It
@@ -238,7 +239,7 @@ any leftover plan file or branch it resumes, which PRs need a plan, the
 operator's Stage 1 answers that bear on them, in the operator's own
 words (an item cut), and `--review` exactly when this invocation had it.
 The prompt of a session after the first on its machine adds
-`Start once session <i-1> of share <k> has ended.` after its label. It
+`Start once session <i-1> of share <k> has ended.` before any flag. It
 never carries `--vms`, so no session it starts fans out again. Its
 shape, in Claude Code's invoking form (another client invokes the next
 skill its own way, with the same text) and wrapped here for width, where
@@ -248,13 +249,10 @@ skill its own way, with the same text) and wrapped here for width, where
 /agent-kit:next Share <k> of <s>, session <i> of <m>, in
 <host>/<owner>/<repo>: #<a> and #<b> as one PR on base <branch>, then
 #<c> as a PR stacked on it, all pushed to <host>/<owner>/<repo>; #<a>
-needs a plan; #<c> resumes the local branch <branch>. Leave out <a part
-the operator cut>. Confirm these PRs and their threads' directives
-before any work, and add no item. --review
+needs a plan; #<c> resumes the local branch <leftover-branch>. Leave out
+<a part the operator cut>. Confirm these PRs and every directive their
+items carry before any work, and add no item. --review
 ```
-
-The session a prompt starts confirms its PRs as an invocation of PRs
-already chosen does (above).
 
 ## Stage 2 — Each PR, in the chosen order
 
@@ -332,10 +330,10 @@ under `--vms`, `handed to share <k>, session <i>`, its state and review
 status unknown here. That way a blocker in one PR does not become the
 headline for the others. Then give:
 
-- each PR's review status: reviewed under `--review` (link the comment),
-  or awaiting a fresh-session `/agent-kit:ai-review`; a reviewed PR that
-  did not open carries its held findings and pending proposals in the
-  end-of-turn report;
+- the review status of each PR this session ran: reviewed under
+  `--review` (link the comment), or awaiting a fresh-session
+  `/agent-kit:ai-review`; a reviewed PR that did not open carries its
+  held findings and pending proposals in the end-of-turn report;
 - the items left out in Stage 1, and any follow-ups the run proposes
   (these are still the operator's to approve, per "What the invocation
   asks for");
