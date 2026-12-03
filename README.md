@@ -207,7 +207,10 @@ in, with one marker file that covers every project:
   undoes none of it. A CLI newer than the measured
   version runs with a notice; a tool call it reported in a new shape
   would pass. Residual boundary: `agy` has no `--ignore-user-config`, so
-  user-level settings and MCP config still apply. Needs `agy` 1.5.18 or
+  user-level settings and MCP config still apply. A `checkpoint` step,
+  which `agy` writes in a long run, is taken on trust: the stream shows
+  only its usage, and `agy` records no model for it.
+  `scripts/agy-agent.sh` lists the limits in full. Needs `agy` 1.5.18 or
   later and `python3`. Opt in with:
 
   ```sh

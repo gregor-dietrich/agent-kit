@@ -982,6 +982,14 @@ _BAD_STEPS = [
             "step_index 3"
         ),
     ),
+    # Empty is not absent: only a null tool info counts as none.
+    (
+        {**_step("checkpoint"), "tool_info": {}},
+        _outside(
+            "step_type 'checkpoint', tool_name None, tool_info present, "
+            "step_index 3"
+        ),
+    ),
     # JSON values no set could hold: the check must reject, not crash.
     (
         {"step_type": ["tool"], "tool_name": "read_file"},
