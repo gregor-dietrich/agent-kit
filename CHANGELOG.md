@@ -4,6 +4,25 @@ All notable user-facing changes to `agent-kit` are documented here.
 Releases `v0.1.0` through `v0.5.1` predate this file and are recorded in
 git tag annotations (`git tag -n1 'v0.*'`).
 
+## [0.8.0] - 2026-12-03
+
+### Changed
+
+- The Antigravity bridge rejects a `user_input`, `system_message` or
+  `agent_response` step that carries `tool_info`, even with no
+  `tool_name`, which 0.7.0 let through. No measured stream, on agy 1.5.18
+  or 1.5.22, carries one. A step refused for its tool info alone says so
+  in the refusal. Updating needs no step.
+
+### Fixed
+
+- The Antigravity bridge accepts the `checkpoint` step agy 1.5.22 writes
+  partway through a long run. It refused it before, so a Stage 1c review
+  long enough to reach one exited 3 after most of its tokens were spent
+  (#132). A checkpoint is taken on trust: the stream shows only its
+  usage, and agy records no model for it. One that carries a tool name or
+  tool info is refused.
+
 ## [0.7.0] - 2026-12-03
 
 ### Added
