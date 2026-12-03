@@ -147,10 +147,19 @@ def off_ref(config: Path) -> bool:
     return head.startswith(HEAD_PREFIX) and head[len(HEAD_PREFIX) :] != ref
 
 
-def _is_config(cwd: str, config: Path) -> bool:
-    """Whether the session's ``.claude`` is the config dir itself."""
+def _user_settings(cwd: str, config: Path) -> bool:
+    """Whether the session's settings file is a profile's user settings.
+
+    That is ``settings.json`` in *config*, or in the default ``~/.claude``
+    another profile may use: a session in ``$HOME``, or a ``.claude`` or
+    settings file linked there. Neither notice nor cleanup fits that file.
+    """
     try:
-        return Path(cwd, ".claude").resolve() == config.resolve()
+        here = Path(cwd, ".claude", "settings.json").resolve()
+        return (
+            here == (config / "settings.json").resolve()
+            or here == (Path.home() / ".claude" / "settings.json").resolve()
+        )
     except (OSError, ValueError, RuntimeError):
         return False
 
@@ -163,7 +172,7 @@ def notices(payload: dict[str, Any], config: Path) -> list[str]:
     found = []
     if (
         isinstance(cwd, str)
-        and not _is_config(cwd, config)
+        and not _user_settings(cwd, config)
         and (declared_here(cwd) or recorded_here(config, cwd))
     ):
         found.append(SCOPE_NOTICE)

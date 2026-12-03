@@ -377,7 +377,7 @@ def test_another_ref_less_marketplace_beside_a_followed_one_is_quiet(
     assert not ic.tracks_main(config)
 
 
-# --- the config dir is not a checkout's -------------------------------------
+# --- a profile's user settings are not a directory's -----------------------
 
 
 def _enable(path: Path) -> None:
@@ -394,7 +394,7 @@ def test_a_session_in_the_directory_holding_the_config_dir_is_quiet(
 
 
 def test_a_claude_dir_symlinked_to_the_config_dir_is_quiet(
-    tmp_path: Path, config: Path, repo: Path
+    config: Path, repo: Path
 ) -> None:
     _enable(config)
     _records(config, {"scope": "project", "projectPath": str(repo)})
@@ -402,7 +402,39 @@ def test_a_claude_dir_symlinked_to_the_config_dir_is_quiet(
     assert ic.notices(_payload(config, repo), config) == []
 
 
-def test_a_claude_dir_that_cannot_be_resolved_is_not_the_config_dir(
+def test_a_settings_file_linked_to_the_user_settings_is_quiet(
+    config: Path, repo: Path
+) -> None:
+    _enable(config)
+    _records(config, {"scope": "project", "projectPath": str(repo)})
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "settings.json").symlink_to(config / "settings.json")
+    assert ic.notices(_payload(config, repo), config) == []
+
+
+def test_a_session_in_home_under_another_profile_is_quiet(
+    tmp_path: Path, config: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    _enable(home / ".claude")
+    _records(config, {"scope": "project", "projectPath": str(home)})
+    monkeypatch.setenv("HOME", str(home))
+    assert ic.notices(_payload(config, home), config) == []
+
+
+def test_the_active_config_needs_no_home_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_home() -> Path:
+        raise RuntimeError("Could not determine home directory.")
+
+    config = tmp_path / ".claude"
+    _enable(config)
+    monkeypatch.setattr(ic.Path, "home", no_home)
+    assert ic.notices(_payload(config, tmp_path), config) == []
+
+
+def test_settings_that_cannot_be_resolved_are_not_user_settings(
     config: Path, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def loop(self: Path, *args: object) -> Path:
