@@ -206,8 +206,9 @@ being the PRs one machine runs, in sessions of a few PRs each:
 
 - this machine's share holds every bundle that rests on what only this
   machine has, such as a leftover plan file or a local branch Stage 0
-  found. Stage 0 cannot see another machine's leftovers: the operator,
-  who knows them, moves such an item into that machine's share;
+  found. Stage 0 cannot see another machine's leftovers, so the options
+  ask about them, and the operator moves such an item into that
+  machine's share;
 - a stacked PR, or one whose plan waits on another PR, goes in the share
   and session of the PR it stacks on or waits for, after it;
 - no item is in two shares: no session can see another machine's
@@ -241,8 +242,7 @@ words (an item cut), and `--review` exactly when this invocation had it.
 The prompt of a session after the first on its machine adds
 `Start once session <i-1> of share <k> has ended.` before any flag. It
 never carries `--vms`, so no session it starts fans out again. Its
-shape, in Claude Code's invoking form (another client invokes the next
-skill its own way, with the same text) and wrapped here for width, where
+shape, in Claude Code's invoking form and wrapped here for width, where
 `<s>` is the number of shares and `<m>` that share's sessions:
 
 ```text
