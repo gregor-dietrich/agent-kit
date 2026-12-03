@@ -4,6 +4,60 @@ All notable user-facing changes to `agent-kit` are documented here.
 Releases `v0.1.0` through `v0.5.1` predate this file and are recorded in
 git tag annotations (`git tag -n1 'v0.*'`).
 
+## [0.7.0] - 2026-12-03
+
+### Added
+
+- A commit guard (`hooks/commit_guard.py`), registered on Bash for
+  Claude Code and Codex and on `run_command` for Antigravity. It denies a
+  `git commit` or `git merge` whose message, given with `-m`/`--message`
+  (for `commit`, also `--trailer`), carries a closing or reopen keyword
+  directly before an issue reference: a commit message admits no
+  deliberate `Closes #N` line. It also denies a message it cannot read:
+  one holding a `$` or a backtick outside a quoted
+  `$(cat <<'EOF' ... EOF)` heredoc, even where the shell would leave it
+  literal (`-m 'costs $5'`); one taken from `-F`/`--file` (stdin
+  included) or, with no `-m`, from a template (`-t`); and a commit left
+  to the editor (`-e`, `-c`, or no message at all), or a `merge -e`.
+  `README.md`, "What the commit guard reads", lists what it leaves open.
+  Under Codex, open `/hooks` once after updating to trust its hook
+  command.
+- `/agent-kit:next --vms <n>` shares the bundled PRs among up to n
+  machines, this one included: it runs this machine's first session
+  itself and ends the pick turn with one `/agent-kit:next` prompt for
+  each session it does not run. A session started from such a prompt
+  confirms its PRs, and the directives their threads carry, before any
+  work. Without the flag the skill behaves as before.
+
+### Changed
+
+- The tea guard denies a guarded write whose text holds any `$`, not
+  only one that starts an expansion: `tea comment 5 'costs $'` is now
+  denied as unreadable (#120). Both closing-keyword guards now read a
+  command whose word follows a redirect, so `>/dev/null tea comment ...`
+  is checked like `tea comment ...`.
+- The session temp-dir pruner sweeps every candidate root: with
+  `CLAUDE_CODE_TMPDIR` set, the `claude-<uid>` root under it alone;
+  otherwise the root under the first of `TMPDIR`, `TMP` or `TEMP`, and
+  the one under `/tmp`. On macOS, where Claude Code keeps its root under
+  `/tmp` whatever `TMPDIR` says, it pruned nothing before and now prunes
+  (#73); on Linux with `TMPDIR` set elsewhere it now also prunes under
+  `/tmp`.
+- ai-review's Stage 1c runs a cross-family bridge as the client's own
+  background task (Claude Code: `run_in_background`), never as a
+  detached `nohup … &` or `setsid` job, which sends no completion
+  notice (#126).
+- Release tags from `v0.7.0` on are signed with the dedicated SSH release
+  key that `allowed_signers` names. Check one with
+  `git -c gpg.ssh.allowedSignersFile=allowed_signers verify-tag vX.Y.Z`.
+
+### Fixed
+
+- When the Antigravity bridge was stopped before its stream watcher had
+  started, the watcher took its new parent for the bridge and, under a
+  PID 1 that does not reap, polled forever. The bridge now passes its
+  pid, and a watcher whose parent is not that pid ends at once.
+
 ## [0.6.0] - 2026-11-27
 
 ### Added
