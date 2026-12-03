@@ -90,8 +90,10 @@
 #        out-of-set step, an unknown event and a run the watcher stopped take
 #        precedence over `agy`'s own status. A permission mismatch recurs
 #        until the bridge or the CLI changes, so do not re-dispatch it; an
-#        unknown event or an unreadable line likely recurs too; a model
-#        mismatch or an out-of-set step may not.
+#        unknown event, an unreadable line, and an out-of-set step whose
+#        `step_type` and `tool_name` are not both strings (a shape `agy`
+#        writes itself) likely recur too; a model mismatch or an out-of-set
+#        step naming a tool may not.
 #   124  the wall-clock bound stopped the run; 137 it had to be killed
 #   128+n  this wrapper got signal n (HUP, INT, TERM) and stopped `agy`
 #   else `agy`'s own status, when `agy` itself failed
@@ -360,9 +362,14 @@ def init_error(init, expected_model):
 
 
 def step_error(step):
-    """A message for a step outside the read-only set, None when it is fine."""
+    """(kind, message) for a step outside the read-only set, else None.
+
+    The kind is "step" for a step naming a tool, a string step_type and
+    tool_name: the model chose that call, and a re-dispatch may not repeat
+    it. Every other shape is one agy writes itself, so it gets "event".
+    """
     if not isinstance(step, dict):
-        return "unreadable step_update event"
+        return "event", "unreadable step_update event"
     step_type = step.get("step_type")
     tool_name = step.get("tool_name")
     plain = step_type in PLAIN_STEPS and tool_name is None
@@ -372,10 +379,12 @@ def step_error(step):
         return None
     # A plain step with no tool name was refused for its tool info.
     info = ", tool_info present" if plain else ""
+    chosen = isinstance(step_type, str) and isinstance(tool_name, str)
     return (
+        "step" if chosen else "event",
         f"step outside the read-only set: step_type {step_type!r}, "
         f"tool_name {tool_name!r}{info}, "
-        f"step_index {step.get('step_index')!r}"
+        f"step_index {step.get('step_index')!r}",
     )
 
 
@@ -386,8 +395,7 @@ def event_error(obj):
     ev = obj.get("event")
     if ev not in EVENTS:
         return "event", f"unknown event {ev!r} in stream-json output"
-    message = ev == "step_update" and step_error(obj.get("step_update"))
-    return ("step", message) if message else None
+    return ev == "step_update" and step_error(obj.get("step_update")) or None
 
 
 def pid_alive(pid):
@@ -649,8 +657,9 @@ if [[ -n "$KIND" || "$WATCH_STATUS" -eq 3 || "$WATCH_STATUS" -eq 4 ]]; then
 			'the bridge stays unavailable until it or the installed agy changes.'
 		)
 	elif [[ "$KIND" == event || (-z "$KIND" && "$WATCH_STATUS" -eq 4) ]]; then
-		# An unknown event, or a whole line the watcher could not read:
-		# what the CLI writes, not what the model chose.
+		# An unknown event, a step in a shape agy writes itself, or a whole
+		# line the watcher could not read: what the CLI writes, not what
+		# the model chose.
 		DETAILS+=(
 			"The installed agy ($INSTALLED_VERSION) wrote output this bridge does not"
 			'know, so a re-dispatch likely fails the same way. Discard the result.'

@@ -938,7 +938,9 @@ def _outside(detail: str) -> str:
     return f"step outside the read-only set: {detail}"
 
 
-_BAD_STEPS = [
+# A step naming a tool, a string step_type and tool_name, is the model's
+# choice: a re-dispatch may go differently.
+_CHOSEN_STEPS = [
     (
         _step("tool", "search_web"),
         _outside("step_type 'tool', tool_name 'search_web', step_index 3"),
@@ -953,11 +955,6 @@ _BAD_STEPS = [
             "step_type 'subagent', tool_name 'invoke_subagent', step_index 3"
         ),
     ),
-    (_step("tool"), _outside("step_type 'tool', tool_name None, step_index 3")),
-    (
-        _step("mystery"),
-        _outside("step_type 'mystery', tool_name None, step_index 3"),
-    ),
     (
         _step("agent_response", "read_file"),
         _outside(
@@ -967,6 +964,14 @@ _BAD_STEPS = [
     (
         _step("checkpoint", "read_file"),
         _outside("step_type 'checkpoint', tool_name 'read_file', step_index 3"),
+    ),
+]
+# Every other refused shape is one agy writes itself, so it likely recurs.
+_WRITTEN_STEPS = [
+    (_step("tool"), _outside("step_type 'tool', tool_name None, step_index 3")),
+    (
+        _step("mystery"),
+        _outside("step_type 'mystery', tool_name None, step_index 3"),
     ),
     (
         {**_step("checkpoint"), "tool_info": {"name": "run_command"}},
@@ -1001,7 +1006,11 @@ _BAD_STEPS = [
     ),
     ("oops", "unreadable step_update event"),
 ]
-_BAD_STEP, _BAD_STEP_MSG = _BAD_STEPS[0]
+_BAD_STEPS = [(*row, False) for row in _CHOSEN_STEPS] + [
+    (*row, True) for row in _WRITTEN_STEPS
+]
+_BAD_STEP, _BAD_STEP_MSG = _CHOSEN_STEPS[0]
+_WRITTEN_STEP, _WRITTEN_STEP_MSG = _WRITTEN_STEPS[1]
 
 
 def _assert_early_stop(
@@ -1100,23 +1109,31 @@ def test_read_file_steps_in_every_state_verify(bridge: Bridge) -> None:
 
 
 def _assert_step_rejected(
-    res: subprocess.CompletedProcess[str], message: str
+    res: subprocess.CompletedProcess[str], message: str, recurs: bool = False
 ) -> None:
     assert res.returncode == 3, res.stderr
     assert res.stdout == ""
     assert f"ERROR: {message}" in res.stderr
     assert _MAY_HAVE_RUN in res.stderr
-    assert _REDISPATCH in res.stderr
+    assert (_LIKELY_RECURS in res.stderr) == recurs
+    assert (_REDISPATCH in res.stderr) != recurs
     assert _NO_REDISPATCH not in res.stderr
 
 
-@pytest.mark.parametrize("step, message", _BAD_STEPS)
+@pytest.mark.parametrize("step, message, recurs", _BAD_STEPS)
 def test_step_outside_the_read_only_set_exits_3(
-    bridge: Bridge, step: object, message: str
+    bridge: Bridge, step: object, message: str, recurs: bool
 ) -> None:
     (bridge.fake / "stdout").write_text(_stream(steps=(step,)), "utf-8")
     res = bridge.run("code-reviewer", str(bridge.prompt))
-    _assert_step_rejected(res, message)
+    _assert_step_rejected(res, message, recurs)
+
+
+def test_step_agy_writes_itself_stops_agy_early(bridge: Bridge) -> None:
+    stream = _stream(steps=(_WRITTEN_STEP,), include_result=False)
+    res = _run_lingering(bridge, stream)
+    _assert_step_rejected(res, _WRITTEN_STEP_MSG, recurs=True)
+    assert _STOPPED_LINE in res.stderr
 
 
 def _run_bad_step_lingering(bridge: Bridge) -> None:
