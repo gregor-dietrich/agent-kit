@@ -16,13 +16,13 @@
 # Verification requires exactly one `init` and one `result` event: `init.model`
 # must equal the pin, `init.permission_mode` must equal `request-review`,
 # every `step_update` must be a plain step (`user_input`, `system_message`,
-# `agent_response`, `checkpoint`) with no tool name, and a `checkpoint` no
-# tool info either, or a `read_file` tool step, and `result` must report
-# `status: "SUCCESS"` and a non-empty `response`. Any other event, and any
-# non-blank line that is not a JSON object, fails the run: what it reports
-# cannot be checked. A run violating any check exits 3 rather than handing
-# back an unverified answer. `init.tools` is the CLI's whole registry on
-# 1.5.18, whatever the settings say, and is not read.
+# `agent_response`, `checkpoint`) with no tool name or tool info, or a
+# `read_file` tool step, and `result` must report `status: "SUCCESS"` and a
+# non-empty `response`. Any other event, and any non-blank line that is not
+# a JSON object, fails the run: what it reports cannot be checked. A run
+# violating any check exits 3 rather than handing back an unverified answer.
+# `init.tools` is the CLI's whole registry on 1.5.18, whatever the settings
+# say, and is not read.
 #
 # `init`, every step and every other line are checked as they arrive, by a
 # watcher beside `agy`: a fault gets `agy` a SIGTERM before it does more. The
@@ -365,17 +365,17 @@ def step_error(step):
         return "unreadable step_update event"
     step_type = step.get("step_type")
     tool_name = step.get("tool_name")
-    # A checkpoint that reports a tool is refused.
-    bare = tool_name is None and (
-        step_type != "checkpoint" or step.get("tool_info") is None
-    )
-    if (step_type in PLAIN_STEPS and bare) or (
+    plain = step_type in PLAIN_STEPS and tool_name is None
+    if (plain and step.get("tool_info") is None) or (
         step_type == "tool" and tool_name in ALLOWED_TOOLS
     ):
         return None
+    # A plain step with no tool name was refused for its tool info.
+    info = ", tool_info present" if plain else ""
     return (
         f"step outside the read-only set: step_type {step_type!r}, "
-        f"tool_name {tool_name!r}, step_index {step.get('step_index')!r}"
+        f"tool_name {tool_name!r}{info}, "
+        f"step_index {step.get('step_index')!r}"
     )
 
 

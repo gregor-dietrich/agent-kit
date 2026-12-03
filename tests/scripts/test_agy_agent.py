@@ -970,7 +970,17 @@ _BAD_STEPS = [
     ),
     (
         {**_step("checkpoint"), "tool_info": {"name": "run_command"}},
-        _outside("step_type 'checkpoint', tool_name None, step_index 3"),
+        _outside(
+            "step_type 'checkpoint', tool_name None, tool_info present, "
+            "step_index 3"
+        ),
+    ),
+    (
+        {**_step("agent_response"), "tool_info": {"name": "run_command"}},
+        _outside(
+            "step_type 'agent_response', tool_name None, tool_info present, "
+            "step_index 3"
+        ),
     ),
     # JSON values no set could hold: the check must reject, not crash.
     (
@@ -1072,6 +1082,8 @@ def test_read_file_steps_in_every_state_verify(bridge: Bridge) -> None:
         _step("tool", "read_file", "DONE"),
         _step("tool", "read_file", "ERROR", index=4),
         _step("checkpoint", index=5),
+        # A null tool name or tool info counts as none.
+        {**_step("checkpoint", index=6), "tool_name": None, "tool_info": None},
     )
     (bridge.fake / "stdout").write_text(_stream(steps=steps), encoding="utf-8")
     res = bridge.run("code-reviewer", str(bridge.prompt))
