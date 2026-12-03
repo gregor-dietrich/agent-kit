@@ -90,10 +90,11 @@
 #        out-of-set step, an unknown event and a run the watcher stopped take
 #        precedence over `agy`'s own status. A permission mismatch recurs
 #        until the bridge or the CLI changes, so do not re-dispatch it; an
-#        unknown event, an unreadable line, and an out-of-set step whose
-#        `step_type` and `tool_name` are not both strings (a shape `agy`
-#        writes itself) likely recur too; a model mismatch or an out-of-set
-#        step naming a tool may not.
+#        unknown event, an unreadable line the watcher stops at, and an
+#        out-of-set step whose `step_type` and `tool_name` are not both
+#        strings (a shape `agy` writes itself) likely recur too; a model
+#        mismatch or any other out-of-set step may not. Of two out-of-set
+#        steps, the first decides.
 #   124  the wall-clock bound stopped the run; 137 it had to be killed
 #   128+n  this wrapper got signal n (HUP, INT, TERM) and stopped `agy`
 #   else `agy`'s own status, when `agy` itself failed
@@ -395,7 +396,7 @@ def event_error(obj):
     ev = obj.get("event")
     if ev not in EVENTS:
         return "event", f"unknown event {ev!r} in stream-json output"
-    return ev == "step_update" and step_error(obj.get("step_update")) or None
+    return step_error(obj.get("step_update")) if ev == "step_update" else None
 
 
 def pid_alive(pid):
@@ -661,8 +662,8 @@ if [[ -n "$KIND" || "$WATCH_STATUS" -eq 3 || "$WATCH_STATUS" -eq 4 ]]; then
 		# line the watcher could not read: what the CLI writes, not what
 		# the model chose.
 		DETAILS+=(
-			"The installed agy ($INSTALLED_VERSION) wrote output this bridge does not"
-			'know, so a re-dispatch likely fails the same way. Discard the result.'
+			"The installed agy ($INSTALLED_VERSION) itself wrote what this bridge"
+			'refused, so a re-dispatch likely fails the same way. Discard the result.'
 		)
 	else
 		DETAILS+=('Discard the result and re-dispatch.')

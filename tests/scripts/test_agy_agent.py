@@ -49,7 +49,7 @@ _NO_REDISPATCH = "Do not re-dispatch"
 _STOPPED = "Sent agy SIGTERM at its init event."
 _STOPPED_LINE = "Sent agy SIGTERM at the line the check refused."
 _LIKELY_RECURS = (
-    "know, so a re-dispatch likely fails the same way. Discard the result."
+    "refused, so a re-dispatch likely fails the same way. Discard the result."
 )
 _MAY_HAVE_RUN = "A tool call may already have run"
 _UNREADABLE = "unreadable line in stream-json output"
@@ -939,8 +939,12 @@ def _outside(detail: str) -> str:
 
 
 # A step naming a tool, a string step_type and tool_name, is the model's
-# choice: a re-dispatch may go differently.
+# choice: a re-dispatch may go differently. An empty name is a string.
 _CHOSEN_STEPS = [
+    (
+        _step("tool", ""),
+        _outside("step_type 'tool', tool_name '', step_index 3"),
+    ),
     (
         _step("tool", "search_web"),
         _outside("step_type 'tool', tool_name 'search_web', step_index 3"),
@@ -1009,8 +1013,13 @@ _WRITTEN_STEPS = [
 _BAD_STEPS = [(*row, False) for row in _CHOSEN_STEPS] + [
     (*row, True) for row in _WRITTEN_STEPS
 ]
-_BAD_STEP, _BAD_STEP_MSG = _CHOSEN_STEPS[0]
-_WRITTEN_STEP, _WRITTEN_STEP_MSG = _WRITTEN_STEPS[1]
+_BAD_STEP, _BAD_STEP_MSG = _CHOSEN_STEPS[1]
+_WRITTEN_STEP, _WRITTEN_STEP_MSG = _WRITTEN_STEPS[0]
+# One of each, for the paths that must give each its own advice.
+_ONE_OF_EACH = [
+    pytest.param(_BAD_STEP, _BAD_STEP_MSG, False, id="chosen"),
+    pytest.param(_WRITTEN_STEP, _WRITTEN_STEP_MSG, True, id="written"),
+]
 
 
 def _assert_early_stop(
@@ -1129,19 +1138,17 @@ def test_step_outside_the_read_only_set_exits_3(
     _assert_step_rejected(res, message, recurs)
 
 
-def test_step_agy_writes_itself_stops_agy_early(bridge: Bridge) -> None:
-    stream = _stream(steps=(_WRITTEN_STEP,), include_result=False)
-    res = _run_lingering(bridge, stream)
-    _assert_step_rejected(res, _WRITTEN_STEP_MSG, recurs=True)
-    assert _STOPPED_LINE in res.stderr
-
-
-def _run_bad_step_lingering(bridge: Bridge) -> None:
+def _run_bad_step_lingering(
+    bridge: Bridge,
+    step: object = _BAD_STEP,
+    message: str = _BAD_STEP_MSG,
+    recurs: bool = False,
+) -> None:
     """Run a stream ending in a bad step and a 30-second linger: a return
     well inside it proves agy was stopped, at the step."""
-    stream = _stream(steps=(_BAD_STEP,), include_result=False)
+    stream = _stream(steps=(step,), include_result=False)
     res = _run_lingering(bridge, stream)
-    _assert_step_rejected(res, _BAD_STEP_MSG)
+    _assert_step_rejected(res, message, recurs)
     assert _STOPPED_LINE in res.stderr
     assert _STOPPED not in res.stderr
     assert "tokens unavailable; never estimate." in res.stderr
@@ -1154,6 +1161,10 @@ def test_bad_step_stops_agy_early(bridge: Bridge, bounded: bool) -> None:
     _run_bad_step_lingering(bridge)
 
 
+def test_step_agy_writes_itself_stops_agy_early(bridge: Bridge) -> None:
+    _run_bad_step_lingering(bridge, _WRITTEN_STEP, _WRITTEN_STEP_MSG, True)
+
+
 def test_watcher_keeps_reading_after_init(bridge: Bridge) -> None:
     # The bad step is written at least half a second after the init line.
     (bridge.fake / "gap").write_text("0.6\n", encoding="utf-8")
@@ -1161,15 +1172,16 @@ def test_watcher_keeps_reading_after_init(bridge: Bridge) -> None:
 
 
 @pytest.mark.parametrize("agy_status", ["0", "7"])
+@pytest.mark.parametrize("step, message, recurs", _ONE_OF_EACH)
 def test_unterminated_bad_step_is_caught_by_final_verification(
-    bridge: Bridge, agy_status: str
+    bridge: Bridge, step: object, message: str, recurs: bool, agy_status: str
 ) -> None:
     # No newline: the watcher can never parse the line, `verify` does.
-    stream = _stream(steps=(_BAD_STEP,), include_result=False)
+    stream = _stream(steps=(step,), include_result=False)
     (bridge.fake / "stdout").write_text(stream.rstrip("\n"), "utf-8")
     (bridge.fake / "status").write_text(f"{agy_status}\n", encoding="utf-8")
     res = bridge.run("code-reviewer", str(bridge.prompt))
-    _assert_step_rejected(res, _BAD_STEP_MSG)
+    _assert_step_rejected(res, message, recurs)
     assert "Sent agy SIGTERM" not in res.stderr
     assert "agy exited 7" not in res.stderr
 
@@ -1206,7 +1218,7 @@ def test_unknown_event_exits_3(
     assert res.stdout == ""
     assert f"ERROR: unknown event {name} in stream-json output" in res.stderr
     assert _MAY_HAVE_RUN in res.stderr
-    assert "wrote output this bridge does not\n" in res.stderr
+    assert "itself wrote what this bridge\n" in res.stderr
     assert _LIKELY_RECURS in res.stderr
     assert _REDISPATCH not in res.stderr
     assert _NO_REDISPATCH not in res.stderr
@@ -1275,32 +1287,47 @@ def test_unreadable_line_stops_agy_early(bridge: Bridge) -> None:
     assert _REDISPATCH not in res.stderr
 
 
-# Two streams whose bad step only `verify` can name, with agy exiting 7.
+# Streams whose bad step only `verify` can name, with agy exiting 7.
 # An unreadable line carries no kind, the step behind it does, and the kind
 # is what outranks agy's own status. A carriage return inside an
 # unterminated line must not split it: as two unreadable fragments it would
 # leave agy's 7 in front.
-_STEP_LINE = json.dumps({"event": "step_update", "step_update": _BAD_STEP})
+def _step_line(step: object) -> str:
+    return json.dumps({"event": "step_update", "step_update": step})
+
+
+_UNREADABLE_FIRST = _with_raw("not json", include_result=False)
 _HIDDEN_STEPS = [
     pytest.param(
-        _with_raw("not json", include_result=False) + _STEP_LINE + "\n",
+        _UNREADABLE_FIRST + _step_line(_BAD_STEP) + "\n",
+        _BAD_STEP_MSG,
+        False,
         id="behind-an-unreadable-line",
     ),
     pytest.param(
-        _stream(include_result=False) + _STEP_LINE.replace(", ", ",\r", 1),
+        _UNREADABLE_FIRST + _step_line(_WRITTEN_STEP) + "\n",
+        _WRITTEN_STEP_MSG,
+        True,
+        id="written-behind-an-unreadable-line",
+    ),
+    pytest.param(
+        _stream(include_result=False)
+        + _step_line(_BAD_STEP).replace(", ", ",\r", 1),
+        _BAD_STEP_MSG,
+        False,
         id="carriage-return-inside-the-line",
     ),
 ]
 
 
-@pytest.mark.parametrize("stream", _HIDDEN_STEPS)
+@pytest.mark.parametrize("stream, message, recurs", _HIDDEN_STEPS)
 def test_a_bad_step_is_named_where_only_verify_can_read_it(
-    bridge: Bridge, stream: str
+    bridge: Bridge, stream: str, message: str, recurs: bool
 ) -> None:
     (bridge.fake / "stdout").write_text(stream, encoding="utf-8")
     (bridge.fake / "status").write_text("7\n", encoding="utf-8")
     res = bridge.run("code-reviewer", str(bridge.prompt))
-    _assert_step_rejected(res, _BAD_STEP_MSG)
+    _assert_step_rejected(res, message, recurs)
 
 
 @pytest.mark.parametrize(("agy_status", "code"), [("7", 7), ("0", 3)])
