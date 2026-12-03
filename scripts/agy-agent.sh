@@ -16,7 +16,8 @@
 # Verification requires exactly one `init` and one `result` event: `init.model`
 # must equal the pin, `init.permission_mode` must equal `request-review`,
 # every `step_update` must be a plain step (`user_input`, `system_message`,
-# `agent_response`) or a `read_file` tool step, and `result` must report
+# `agent_response`, `checkpoint`) with no tool name or a `read_file` tool
+# step, and `result` must report
 # `status: "SUCCESS"` and a non-empty `response`. Any other event, and any
 # non-blank line that is not a JSON object, fails the run: what it reports
 # cannot be checked. A run violating any check exits 3 rather than handing
@@ -38,6 +39,14 @@
 # `read_file` was able to read. Without a `timeout` binary the stop is a
 # SIGTERM with no KILL behind it.
 #
+# A second accepted limit: agy 1.5.22 writes a `checkpoint` step in a long
+# run, by its shape a context summary the model writes. The stream shows
+# none of its content, only its usage (8,842 output tokens in the one
+# measured), so the bridge trusts it, as it trusts `agent_response`, to be
+# the model's own output and not a tool call; with a tool name it is refused.
+# The 1.5.22 run was stopped at that step, so nothing after a checkpoint was
+# measured.
+#
 # Before dispatching, this wrapper scans the target repository for repo-local
 # executable Antigravity configs under `.agents`, `.agent`, `_agents`, `_agent`
 # (`hooks.json`, `mcp_config.json`, `plugins.json`, `plugins/`) and refuses
@@ -54,7 +63,8 @@
 #
 # The stream-json `init`, `step_update`, `result` and `usage` shapes parsed
 # below were measured on the Antigravity CLI version named by MEASURED_VERSION
-# below; MIN_VERSION is the floor.
+# below, all but the `checkpoint` step, measured on 1.5.22; MIN_VERSION is the
+# floor.
 #
 # Usage:
 #   agy-agent.sh <role> <prompt-file> [<transcript-file>]
@@ -317,7 +327,7 @@ import time
 
 # Tuples: `in` then compares, and never raises on an unhashable JSON value.
 ALLOWED_TOOLS = ("read_file",)
-PLAIN_STEPS = ("user_input", "system_message", "agent_response")
+PLAIN_STEPS = ("user_input", "system_message", "agent_response", "checkpoint")
 EVENTS = ("init", "step_update", "result")
 
 

@@ -26,7 +26,10 @@ import pytest
 
 _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _ROOT / "scripts" / "agy-agent.sh"
-_FIXTURE = Path(__file__).parent / "fixtures" / "agy_stream_json_1.5.18.jsonl"
+_FIXTURES = Path(__file__).parent / "fixtures"
+_FIXTURE = _FIXTURES / "agy_stream_json_1.5.18.jsonl"
+# Cut from a 1.5.22 run the bridge stopped at its checkpoint step (#132).
+_CHECKPOINT_FIXTURE = _FIXTURES / "agy_stream_json_1.5.22.jsonl"
 _TOOLS = (
     "awk",
     "cat",
@@ -339,6 +342,27 @@ def test_real_stream_json_fixture_verifies(bridge: Bridge) -> None:
     assert res.returncode == 0, res.stderr
     assert res.stdout == "No verified findings.\n"
     assert "tokens used (normalised): 258523" in res.stderr
+
+
+def test_real_checkpoint_step_passes_the_step_check(bridge: Bridge) -> None:
+    # The run ended at its checkpoint, so its result is the interrupted one
+    # agy wrote then: that result alone fails the run. The linger keeps agy
+    # up while the watcher reads every line; a refused step would TERM it.
+    (bridge.kit / "agents" / "code-reviewer.md").write_text(
+        _role("gemini-4-neon-xhigh"), encoding="utf-8"
+    )
+    (bridge.fake / "version").write_text("1.5.22\n", encoding="utf-8")
+    (bridge.fake / "stdout").write_text(
+        _CHECKPOINT_FIXTURE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (bridge.fake / "linger").write_text("1\n", encoding="utf-8")
+    res = bridge.run("code-reviewer", str(bridge.prompt))
+    assert res.returncode == 3, res.stderr
+    assert "ERROR: result status is 'ERROR', not SUCCESS" in res.stderr
+    assert "step outside the read-only set" not in res.stderr
+    assert "Sent agy SIGTERM" not in res.stderr
+    assert (bridge.fake / "survived").exists()
+    assert "tokens used (normalised): 915663" in res.stderr
 
 
 def test_shipped_code_reviewer_pin_verifies(bridge: Bridge) -> None:
@@ -937,6 +961,10 @@ _BAD_STEPS = [
             "step_type 'agent_response', tool_name 'read_file', step_index 3"
         ),
     ),
+    (
+        _step("checkpoint", "read_file"),
+        _outside("step_type 'checkpoint', tool_name 'read_file', step_index 3"),
+    ),
     # JSON values no set could hold: the check must reject, not crash.
     (
         {"step_type": ["tool"], "tool_name": "read_file"},
@@ -1036,6 +1064,7 @@ def test_read_file_steps_in_every_state_verify(bridge: Bridge) -> None:
         _step("tool", "read_file", "ACTIVE"),
         _step("tool", "read_file", "DONE"),
         _step("tool", "read_file", "ERROR", index=4),
+        _step("checkpoint", index=5),
     )
     (bridge.fake / "stdout").write_text(_stream(steps=steps), encoding="utf-8")
     res = bridge.run("code-reviewer", str(bridge.prompt))
