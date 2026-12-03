@@ -16,20 +16,20 @@
 # Verification requires exactly one `init` and one `result` event: `init.model`
 # must equal the pin, `init.permission_mode` must equal `request-review`,
 # every `step_update` must be a plain step (`user_input`, `system_message`,
-# `agent_response`, `checkpoint`) with no tool name or a `read_file` tool
-# step, and `result` must report
-# `status: "SUCCESS"` and a non-empty `response`. Any other event, and any
-# non-blank line that is not a JSON object, fails the run: what it reports
-# cannot be checked. A run violating any check exits 3 rather than handing
-# back an unverified answer. `init.tools` is the CLI's whole registry on
-# 1.5.18, whatever the settings say, and is not read.
+# `agent_response`, `checkpoint`) with no tool name, or a `read_file` tool
+# step, and `result` must report `status: "SUCCESS"` and a non-empty
+# `response`. Any other event, and any non-blank line that is not a JSON
+# object, fails the run: what it reports cannot be checked. A run violating
+# any check exits 3 rather than handing back an unverified answer.
+# `init.tools` is the CLI's whole registry on 1.5.18, whatever the settings
+# say, and is not read.
 #
 # `init`, every step and every other line are checked as they arrive, by a
 # watcher beside `agy`: a fault gets `agy` a SIGTERM before it does more. The
 # checks always run again over the whole stream once `agy` has exited, and a
 # run the watcher stopped exits 3 whatever they find.
 #
-# The accepted limit: this detects and rejects, it does not prevent. On 1.5.18
+# One accepted limit: this detects and rejects, it does not prevent. On 1.5.18
 # the settings were measured to deny writes and shell commands, nothing else;
 # web search and subagent tools ran under every deny rule tried, and other
 # tools were not measured. A step is visible only once it has started, so a
@@ -39,13 +39,14 @@
 # `read_file` was able to read. Without a `timeout` binary the stop is a
 # SIGTERM with no KILL behind it.
 #
-# A second accepted limit: agy 1.5.22 writes a `checkpoint` step in a long
-# run, by its shape a context summary the model writes. The stream shows
-# none of its content, only its usage (8,842 output tokens in the one
-# measured), so the bridge trusts it, as it trusts `agent_response`, to be
-# the model's own output and not a tool call; with a tool name it is refused.
-# The 1.5.22 run was stopped at that step, so nothing after a checkpoint was
-# measured.
+# A second accepted limit: in a long run agy 1.5.22 writes a `checkpoint`
+# step, a context-compaction summary by its shape and by the release notes
+# agy 1.5.23 embeds. The one measured showed none of its content in the
+# stream, only its usage (8,842 output tokens), and neither the stream nor
+# agy's own log names the model that wrote it. The bridge trusts it, as it
+# trusts `agent_response`, not to be a tool call, and refuses one that
+# carries a tool name or tool info. The 1.5.22 run was stopped at that step,
+# so nothing after a checkpoint was measured.
 #
 # Before dispatching, this wrapper scans the target repository for repo-local
 # executable Antigravity configs under `.agents`, `.agent`, `_agents`, `_agent`
@@ -63,8 +64,8 @@
 #
 # The stream-json `init`, `step_update`, `result` and `usage` shapes parsed
 # below were measured on the Antigravity CLI version named by MEASURED_VERSION
-# below, all but the `checkpoint` step, measured on 1.5.22; MIN_VERSION is the
-# floor.
+# below (the `checkpoint` step only on 1.5.22, in a run cut short at it);
+# MIN_VERSION is the floor.
 #
 # Usage:
 #   agy-agent.sh <role> <prompt-file> [<transcript-file>]
@@ -116,7 +117,7 @@ else
 fi
 OPT_IN="$CONFIG_HOME/agent-kit/agy-bridge"
 MIN_VERSION='1.5.18'
-# The newest version the stream-json shapes were measured on.
+# The newest version a complete stream-json run was measured on.
 MEASURED_VERSION='1.5.18'
 SETTINGS='{"permissions":{"allow":["read_file(*)"],"deny":["write_file(*)","command(*)","mcp(*)","read_url(*)","execute_url(*)","download_url(*)"]}}'
 
@@ -233,7 +234,7 @@ command -v agy > /dev/null 2>&1 ||
 command -v python3 > /dev/null 2>&1 ||
 	die 'python3 is not installed or not on PATH.'
 
-# A floor: 1.5.18 is the only version whose tool steps were measured, so the
+# A floor: 1.5.18 is the oldest version whose tool steps were measured, so the
 # step check cannot be trusted on an older agy CLI. A newer one than
 # MEASURED_VERSION runs, with a notice.
 INSTALLED_VERSION="$(agy --version 2> /dev/null | awk 'NF { print; exit }' || true)"
@@ -364,7 +365,11 @@ def step_error(step):
         return "unreadable step_update event"
     step_type = step.get("step_type")
     tool_name = step.get("tool_name")
-    if (step_type in PLAIN_STEPS and tool_name is None) or (
+    # A checkpoint shows only its usage: one that reports a tool is refused.
+    bare = tool_name is None and (
+        step_type != "checkpoint" or step.get("tool_info") is None
+    )
+    if (step_type in PLAIN_STEPS and bare) or (
         step_type == "tool" and tool_name in ALLOWED_TOOLS
     ):
         return None

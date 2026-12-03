@@ -53,6 +53,7 @@ _LIKELY_RECURS = (
 )
 _MAY_HAVE_RUN = "A tool call may already have run"
 _UNREADABLE = "unreadable line in stream-json output"
+_WATCHER_FAILED = "the stream watcher failed"
 # What init.tools looks like on 1.5.18: the CLI's registry, writes included.
 # Its names are not the step names (a write step is `write_file`).
 _REGISTRY = ["ask_permission", "run_command", "write_to_file", "search_web"]
@@ -345,9 +346,10 @@ def test_real_stream_json_fixture_verifies(bridge: Bridge) -> None:
 
 
 def test_real_checkpoint_step_passes_the_step_check(bridge: Bridge) -> None:
-    # The run ended at its checkpoint, so its result is the interrupted one
-    # agy wrote then: that result alone fails the run. The linger keeps agy
-    # up while the watcher reads every line; a refused step would TERM it.
+    # The bridge stopped the run at its checkpoint, so its result is the
+    # interrupted one agy wrote then: that result alone fails the run. The
+    # linger gives the watcher a second to read the lines while agy is up;
+    # a step it refused would TERM agy.
     (bridge.kit / "agents" / "code-reviewer.md").write_text(
         _role("gemini-4-neon-xhigh"), encoding="utf-8"
     )
@@ -361,6 +363,7 @@ def test_real_checkpoint_step_passes_the_step_check(bridge: Bridge) -> None:
     assert "ERROR: result status is 'ERROR', not SUCCESS" in res.stderr
     assert "step outside the read-only set" not in res.stderr
     assert "Sent agy SIGTERM" not in res.stderr
+    assert _WATCHER_FAILED not in res.stderr
     assert (bridge.fake / "survived").exists()
     assert "tokens used (normalised): 915663" in res.stderr
 
@@ -965,6 +968,10 @@ _BAD_STEPS = [
         _step("checkpoint", "read_file"),
         _outside("step_type 'checkpoint', tool_name 'read_file', step_index 3"),
     ),
+    (
+        {**_step("checkpoint"), "tool_info": {"name": "run_command"}},
+        _outside("step_type 'checkpoint', tool_name None, step_index 3"),
+    ),
     # JSON values no set could hold: the check must reject, not crash.
     (
         {"step_type": ["tool"], "tool_name": "read_file"},
@@ -1333,6 +1340,7 @@ def test_valid_init_is_not_stopped(bridge: Bridge, blank_line: bool) -> None:
     assert "no result event" in res.stderr
     assert _REDISPATCH in res.stderr
     assert "Sent agy SIGTERM" not in res.stderr
+    assert _WATCHER_FAILED not in res.stderr
 
 
 @pytest.mark.parametrize("version", ["1.5.19", "1.6.0", "2.0.0"])
