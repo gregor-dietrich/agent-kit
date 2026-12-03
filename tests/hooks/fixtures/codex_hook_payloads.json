@@ -26,5 +26,14 @@
     "tool_use_id": "<tool_use_id>",
     "transcript_path": "<transcript_path>",
     "turn_id": "<turn_id>"
+  },
+  "SessionStart": {
+    "cwd": "/repo",
+    "hook_event_name": "SessionStart",
+    "model": "gpt-6.1-sol",
+    "permission_mode": "bypassPermissions",
+    "session_id": "<session_id>",
+    "source": "startup",
+    "transcript_path": "<transcript_path>"
   }
 }

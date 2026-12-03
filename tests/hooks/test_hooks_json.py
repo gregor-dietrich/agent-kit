@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 import hook_lib
+import install_check
 
 _ROOT = Path(__file__).resolve().parents[2]
 _HOOKS: dict[str, list[dict[str, Any]]] = json.loads(
@@ -72,6 +73,7 @@ def test_the_guards_are_wired_to_the_tools_they_guard() -> None:
     assert wired == {
         ("SessionStart", "", "session-context.sh"),
         ("SessionStart", "", "prune-session-tmp.sh"),
+        ("SessionStart", "", "install-check.sh"),
         ("PreToolUse", "Bash", "pipe-status-guard.sh"),
         ("PreToolUse", "Bash", "tea-guard.sh"),
         ("PreToolUse", "Bash", "commit-guard.sh"),
@@ -534,6 +536,153 @@ def test_the_pruner_holds_the_python_floor(
     stale = _run_pruner(tmp_path, python3_dir(version))
     below = tuple(map(int, version.split("."))) < hook_lib.FLOOR
     assert stale.is_dir() if below else _gone(stale)
+
+
+# --- the install check -------------------------------------------------------
+
+_CODEX_SESSION: dict[str, Any] = json.loads(
+    (_ROOT / "tests/hooks/fixtures/codex_hook_payloads.json").read_text(
+        encoding="utf-8"
+    )
+)["SessionStart"]
+
+
+def _run_install_check(
+    base: Path,
+    path_prefix: Path | None = None,
+    extra_env: dict[str, str] | None = None,
+    transcript: Path | None = None,
+) -> str:
+    """Run the registered check in a checkout holding a project-scope record.
+
+    The config dir is a fixture whose marketplace has no ref, so a hook that
+    ran prints both notices; empty stdout is also what one that never ran
+    prints, which is why callers assert the positive output where it runs.
+    """
+    config = base / "config"
+    plugins = config / "plugins"
+    plugins.mkdir(parents=True, exist_ok=True)
+    repo = base / "repo"
+    repo.mkdir(exist_ok=True)
+    (plugins / "installed_plugins.json").write_text(
+        json.dumps(
+            {
+                "plugins": {
+                    "agent-kit@agent-kit": [
+                        {"scope": "project", "projectPath": str(repo)}
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    (plugins / "known_marketplaces.json").write_text(
+        json.dumps(
+            {
+                "agent-kit": {
+                    "source": {"source": "git", "url": "https://x.test"}
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    env = {
+        **os.environ,
+        "CLAUDE_PLUGIN_ROOT": str(_ROOT),
+        "CLAUDE_CONFIG_DIR": str(config),
+        **(extra_env or {}),
+    }
+    if path_prefix is not None:
+        env["PATH"] = f"{path_prefix}{os.pathsep}{env['PATH']}"
+    result = subprocess.run(
+        ["sh", "-c", _registered("install-check.sh")],
+        cwd=base,
+        env=env,
+        input=json.dumps(
+            {
+                **_CODEX_SESSION,
+                "cwd": str(repo),
+                "transcript_path": str(
+                    transcript or config / "projects" / "-p" / "s.jsonl"
+                ),
+            }
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+_NOTICES = f"{install_check.SCOPE_NOTICE}\n{install_check.REF_NOTICE}\n"
+
+
+def test_the_install_check_prints_its_notices(tmp_path: Path) -> None:
+    assert _run_install_check(tmp_path) == _NOTICES
+
+
+def test_the_install_check_is_quiet_on_a_clean_config(tmp_path: Path) -> None:
+    config = tmp_path / "config" / "plugins"
+    config.mkdir(parents=True)
+    (config / "known_marketplaces.json").write_text(
+        json.dumps(
+            {"agent-kit": {"source": {"source": "git", "ref": "release"}}}
+        ),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["sh", "-c", _registered("install-check.sh")],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "CLAUDE_PLUGIN_ROOT": str(_ROOT),
+            "CLAUDE_CONFIG_DIR": str(tmp_path / "config"),
+        },
+        input=json.dumps(
+            {
+                **_CODEX_SESSION,
+                "cwd": str(tmp_path),
+                "transcript_path": str(tmp_path / "config" / "s.jsonl"),
+            }
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_the_install_check_is_quiet_under_codex(tmp_path: Path) -> None:
+    rollout = (
+        tmp_path
+        / ".codex/sessions/2026/12/03"
+        / "rollout-2026-12-03T22-56-51-0000.jsonl"
+    )
+    assert _run_install_check(tmp_path, transcript=rollout) == ""
+
+
+def test_the_install_check_ignores_a_hostile_python_environment(
+    tmp_path: Path, hostile: tuple[dict[str, str], Path | None]
+) -> None:
+    # The positive notices, not empty stdout: that is also what a hook that
+    # never ran prints.
+    env, prefix = hostile
+    assert _run_install_check(tmp_path, prefix, env) == _NOTICES
+
+
+@pytest.mark.parametrize("version", ["3.8", "3.9", "3.10"])
+def test_the_install_check_holds_the_python_floor(
+    version: str, tmp_path: Path, python3_dir: Callable[[str], Path]
+) -> None:
+    # Below the floor a SessionStart hook exits quietly (status 0, empty
+    # stdout, as _run_install_check's status check and this assert pin); at
+    # the floor it reports.
+    out = _run_install_check(tmp_path, python3_dir(version))
+    below = tuple(map(int, version.split("."))) < hook_lib.FLOOR
+    assert out == ("" if below else _NOTICES)
 
 
 # --- Antigravity root hooks.json --------------------------------------------

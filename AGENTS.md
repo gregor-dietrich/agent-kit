@@ -13,7 +13,7 @@ that can break silently.
 | `.codex-plugin/plugin.json` | The Codex twin: same name and version, plus Codex's `interface` block |
 | `.antigravity-plugin/plugin.json` | The Antigravity twin: same name and version |
 | `hooks.json` | Antigravity root hook registration (relative `./hooks/...` commands and Antigravity tool matchers) |
-| `hooks/` | `hooks.json` (read by Claude Code and Codex), the guard scripts and the session temp-dir pruner it registers, each behind its bash wrapper, and `session-context.md`, the only text injected into every session |
+| `hooks/` | `hooks.json` (read by Claude Code and Codex), the guard scripts, the session temp-dir pruner and the install check it registers, each behind its bash wrapper, and `session-context.md`, the only text injected into every session |
 | `skills/` | One `<name>/SKILL.md` per skill, shared by all three clients (keep `SKILL.md` bodies at most 24,000 bytes for Antigravity; put bulk reference docs under `references/`) |
 | `agents/` | Antigravity-native role definitions (`model:` tiers, YAML `tools:` lists — `code-reviewer`, `software-architect` and `scout` omit write tools and hold sandboxed `run_command`) plus Codex (`codex-model`, `codex-effort`, `codex-sandbox`) and Antigravity bridge (`agy-model`) pins |
 | `claude-agents/` | Claude Code role definitions (`model:`, comma `tools:`), bodies kept byte-for-byte identical to `agents/` and pinned by `tests/test_role_pins.py`; the manifest's `agents` list replaces Claude Code's default `agents/` scan, so the Antigravity files never load there (#94) |
@@ -33,8 +33,8 @@ that can break silently.
   cannot parse. Never block a call you cannot read.
   They run under the user's `python3`, not the 3.13 test venv, so hook
   code stays within `hook_lib.FLOOR` (3.10); below it every guard denies,
-  naming the floor, and the pruner, a SessionStart hook with no call to
-  refuse, exits quietly.
+  naming the floor, and the pruner and the install check, SessionStart
+  hooks with no call to refuse, exit quietly.
   A call a guard _has_ read, that targets what it protects but whose
   effect it cannot model (a patch it cannot simulate, an Edit whose
   `old_string` it cannot locate), is denied: passing it is the bypass.

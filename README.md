@@ -16,8 +16,9 @@ full context cost, none of the earned specificity, and — worst — rules
 whose premises were never tested there.
 
 So the kit is deliberately small, and almost none of it is always on:
-one short SessionStart note, four guard hooks, a session temp-dir pruner,
-and skills that load when their task comes up. It carries the _method_
+one short SessionStart note, an install check that speaks only when the
+install deviates, four guard hooks, a session temp-dir pruner, and skills
+that load when their task comes up. It carries the _method_
 (mechanize the convention; state what would falsify the decision; give
 every finding a terminal destination) and leaves the _instances_ to
 accrete in each project the way the originals did.
@@ -34,6 +35,7 @@ setup that grows the way the original did.**
 | `hooks/commit_guard.py` | Denies a `git commit` or `git merge` whose message carries a closing or reopen keyword before `#N`, or whose message it cannot read | Any repository; silent on commands that are not a commit or merge |
 | `hooks/decisions_status_guard.py` | An agent may draft and amend decisions-log entries but not ratify, de-ratify or delete them | Repositories with a `docs/decisions.md` in the format below; a no-op elsewhere |
 | `hooks/prune_session_tmp.py` | At Claude Code and Codex session start (`hooks/hooks.json`; not registered in Antigravity's root `hooks.json`), in a detached background child, removes Claude Code session temp dirs untouched for 4 days from the `claude-<uid>` roots the module's docstring lists, never the current session or one that Claude Code's session registry, in the config dir the hook sees, lists as running when the sweep starts. Tracks Claude Code internals as of 2.1.310 on Linux and 2.1.332 on macOS: if the layout moves it stops pruning silently, and if the registry moves, other running sessions are kept only by the 4-day age | Linux, macOS; inert below Python 3.10 |
+| `hooks/install_check.py` | At Claude Code session start, reports a project-scope declaration or install record for the session's checkout, and a marketplace source with no `ref`; silent otherwise. Reads Claude Code internals as of 2.1.336: if they move it goes quiet | Claude Code only; quiet under Codex, not registered in Antigravity's root `hooks.json`; inert below Python 3.10 |
 | `hooks/hook_lib.py` | Shared plumbing: payload parse, deny envelope, shell tokenizer, the closing-keyword and expansion patterns, git subcommand reading, Claude, Codex and Antigravity path resolution | Internal |
 | `hooks/session-context.md` | The four delegation rules that hold on every dispatch, injected at session start | Any repository |
 | `skills/delegation` | Pinned-dispatch policy, per-client pins, the judgment threshold, cost reports | Any repository |
@@ -114,6 +116,21 @@ Claude Code — configure the marketplace per machine in
 }
 ```
 
+Install it at user scope only, as above, and never declare it in a
+project's tracked `.claude/settings.json`. Claude Code keeps a
+project-scope install record for every checkout path that opens a
+session in a repository declaring it, worktrees included, each at the
+version current when it was made. The user-scope copy is still the one
+that loads (measured on Claude Code 2.1.296), so the records are
+clutter, but they pile up. To clear one, run `claude plugin uninstall
+agent-kit@agent-kit --scope project --keep-data` inside the checkout
+that holds it: the command also deletes that checkout's
+`enabledPlugins` entry, a tracked change to commit, and leaves its
+`extraKnownMarketplaces` entry for you to remove. A record whose
+checkout is gone is out of the command's reach. The install check
+(`hooks/install_check.py`) reports a declaration or record for the
+checkout a session starts in.
+
 Update with `claude plugin marketplace update agent-kit` (followed by
 `claude plugin update agent-kit@agent-kit` if auto-update is off).
 `claude plugin marketplace add` is no route to a release: it accepts no
@@ -126,12 +143,19 @@ and needs the ref in two places. Added to `settings.json` alone, it
 leaves the registered source and the settings entry in disagreement:
 Claude Code ignores the marketplace, `claude plugin list` reports
 agent-kit as failed to load, and no guard runs, with nothing inside a
-session saying so. Add the same `"ref": "release"` to the `source` of
-the `agent-kit` entry in `~/.claude/plugins/known_marketplaces.json`,
-run `claude plugin marketplace update agent-kit`, and check that
-`claude plugin list` shows the plugin enabled. That switch was measured
-on Claude Code 2.1.332; whether a new session repairs the disagreement
-by itself was not.
+session saying so (the install check included: it cannot run either).
+Add the same `"ref": "release"` to the `source` of the `agent-kit`
+entry in `~/.claude/plugins/known_marketplaces.json` and run `claude
+plugin marketplace update agent-kit`. On Claude Code 2.1.336 that
+update keeps the existing clone on `main`: it is a single-branch clone,
+and the update pulls it without reading the new ref. Move the clone,
+that entry's `installLocation`, out of the way and run the update
+again, which clones `release` afresh; then check that `claude plugin
+list` shows the plugin enabled. The two-place edit was measured on
+Claude Code 2.1.332 and the re-clone on 2.1.336; whether a new session
+repairs the disagreement by itself was not. A machine whose source has
+no ref in either place still loads the plugin, and the install check
+reports it.
 
 Codex reads the same marketplace file and `hooks/hooks.json`; pin it to
 `release`:
@@ -141,7 +165,11 @@ codex plugin marketplace add --ref release ssh://git@git.vptr.de:222/gregor/agen
 codex plugin add agent-kit@agent-kit
 ```
 
-Refresh with `codex plugin marketplace upgrade agent-kit`. Codex holds
+Refresh with `codex plugin marketplace upgrade agent-kit`. A
+marketplace added without `--ref` takes it later: add
+`ref = "release"` under `[marketplaces.agent-kit]` in
+`~/.codex/config.toml`, the key `--ref` writes, and run that upgrade,
+which switches the clone (measured on codex-cli 0.173.0). Codex holds
 plugin hooks back until they are trusted: open `/hooks` once after
 installing, and again after any update that changes a hook command — an
 untrusted hook is indistinguishable, from inside a session, from no guard
@@ -174,9 +202,9 @@ the exploration and writing roles (`scout`, `backend-developer` and
 The hooks run under the first `python3` on `PATH` and need 3.10 or newer.
 Under an older one — the Command Line Tools `python3` on macOS is 3.9 —
 each guard refuses every call that reaches it, with a message naming the
-floor, rather than crashing and so letting everything through. The pruner,
-a SessionStart hook with no call to refuse, exits quietly and prunes
-nothing, so under that `python3` it is inert.
+floor, rather than crashing and so letting everything through. The pruner
+and the install check, SessionStart hooks with no call to refuse, exit
+quietly and do nothing, so under that `python3` they are inert.
 
 ### Cross-family review bridges (opt-in)
 
@@ -305,7 +333,8 @@ when the thing it guarded against happens again. Every hook here is pinned
 by tests of what it denies _and_ of what it deliberately lets through, and
 both `hooks/hooks.json` and root `hooks.json` by a test that runs each
 registered command the way the clients do: each guard must deny, and the
-pruner (registered in `hooks/hooks.json`) must remove a stale session.
+pruner (registered in `hooks/hooks.json`) must remove a stale session,
+and the install check must report a fixture's project-scope install.
 Change a hook only with its tests.
 
 ## Known limits
@@ -316,8 +345,8 @@ Change a hook only with its tests.
   Bash arm was removed because the ways a shell can write a file are
   open-ended and chasing them was not worth it. Code review catches
   undesired status changes.
-- Hooks read no project configuration and detect no project kind yet;
-  that lands with the first hook that branches on one.
+- The install check reads one key of the session directory's
+  `.claude/settings.json`; no hook detects a project kind yet.
 
 ## Developing
 
