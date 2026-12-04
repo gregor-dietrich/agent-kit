@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 
 import pytest
-from bash_hook import run_agy_command_hook, run_bash_hook
+from bash_hook import deny_reason, run_agy_command_hook, run_bash_hook
 
 _ROOT = Path(__file__).resolve().parents[2]
 _HOOK = _ROOT / "hooks" / "pipe-status-guard.sh"
@@ -591,7 +591,9 @@ def test_antigravity_run_command_payload_denies_and_allows() -> None:
 # `make test > log; echo "$(date) EXIT=$?"` prints date's 0: the substitution
 # completes first, so a red gate reads as green. Neither pipefail nor a
 # pipe-status array changes that, and there is no pipe in the command at all,
-# so these also pin that the wrapper's prefilter lets a `$?` through.
+# so these also pin that the wrapper's prefilter lets a `$?` next to a
+# substitution through. The rule never reads `$SHELL`, so one shell will do;
+# which status each `$?` reads was measured in bash and zsh alike.
 
 _SUBST_DENIED = [
     # The core case, and its backtick and `${?}` forms.
@@ -601,12 +603,16 @@ _SUBST_DENIED = [
     # Separate words, and an assignment-only command.
     'echo "$(date)" "rc=$?"',
     "x=$(make test) y=$?",
-    # A later substitution inherits that one has completed; so does a
-    # nested one.
+    # A later substitution, or a subshell in one, inherits that one has
+    # completed; so does a nested one.
     'echo "$(true) $(echo in=$?)"',
+    'echo "$(true) $( (echo in=$?) )"',
     'echo "$(echo "$(true)" in=$?)"',
-    # Arithmetic is transparent: a substitution inside it counts.
+    # Arithmetic is transparent: a substitution inside it counts, its
+    # parentheses nest, and its operators end nothing.
     "echo $(( $(true) + $? ))",
+    "echo $(( ($(echo 1)) + $? ))",
+    'echo "$(date)" $(( 1 | 2 )) $?',
     # Quotes that must not confuse the scan: a literal apostrophe in double
     # quotes, single quotes inside a substitution, an ANSI-C string.
     'echo "$(date) it\'s rc=$?"',
@@ -631,12 +637,9 @@ _SUBST_DENIED = [
 ]
 
 
-@pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash"])
 @pytest.mark.parametrize("command", _SUBST_DENIED)
-def test_status_read_after_a_substitution_is_denied(
-    command: str, shell: str
-) -> None:
-    assert _denied(command, shell)
+def test_status_read_after_a_substitution_is_denied(command: str) -> None:
+    assert _denied(command)
 
 
 def test_a_pipe_status_array_does_not_exempt_it() -> None:
@@ -659,6 +662,7 @@ _SUBST_ALLOWED = [
     "echo $(date) $'rc=$?'",
     # The idiomatic capture: separate commands.
     "out=$(make test); rc=$?",
+    "out=$(make test)\nrc=$?",
     'out=$(make test) || echo "failed: $?"',
     "x=$(true) && echo $?",
     "if out=$(make test); then echo $?; fi",
@@ -667,17 +671,31 @@ _SUBST_ALLOWED = [
     "echo $(( 1 + 1 )) rc=$?",
     'cat <(true) "rc=$?"',
     'tee >(cat) "rc=$?"',
-    # The first substitution's own `$?` reads the previous command.
+    # The first substitution's own `$?` reads the previous command, in a
+    # backtick a pattern's `)` included.
     'echo "$(echo in=$?)"',
+    "echo `case x in x) echo $?;; esac`",
+    # `$$?` is the PID and a literal `?`.
+    'echo "$(date) $$?"',
     # A comment, and a subshell's own commands.
     "echo $(date) # rc=$?",
     "(true) && echo $?",
-    # Unbalanced quotes are unreadable, so not checked by this rule.
+    # Text the walk cannot read is let through: unbalanced quotes, and a
+    # nested `"` with ` #` in it, which the line split takes for a comment
+    # and so leaves the walk inside a quote.
     'echo "$(date) rc=$?',
+    'msg="$(git log -1 --format="%s #%h")"\nout=$(make test)\nrc=$?',
     # The fix the denial recommends.
     'make test > log 2>&1; rc=$?; echo "$(date) EXIT=$rc"',
+    # With no substitution the wrapper never starts the guard, so the pipe
+    # rule's array check does not read a quoted pattern naming the array.
+    "grep -n '${PIPESTATUS' f.py; echo \"rc=$?\"",
     # Out of reach: the text cannot show which status was meant.
     'grep x f; basename "$(pwd)"; echo $?',
+    # Out of reach: a substitution `lift_heredocs` replaces before the walk,
+    # and a balanced nesting the line split cannot read.
+    "echo \"$(cat <<'EOF'\nbody\nEOF\n) rc=$?\"",
+    'echo "$(printf "it\'s") rc=$?"',
     # Out of reach by choice: compound commands, where both shells read the
     # substitution's status but the scan reads `&&` as a new command.
     '[[ "$(make test)" == x && $? -eq 0 ]]',
@@ -685,12 +703,11 @@ _SUBST_ALLOWED = [
 ]
 
 
-@pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash"])
 @pytest.mark.parametrize("command", _SUBST_ALLOWED)
 def test_status_reads_that_are_not_after_a_substitution_pass(
-    command: str, shell: str
+    command: str,
 ) -> None:
-    assert not _denied(command, shell)
+    assert not _denied(command)
 
 
 @pytest.mark.parametrize(
@@ -710,18 +727,9 @@ def test_a_heredoc_body_quoting_the_pattern_is_data(command: str) -> None:
 
 
 def test_the_substitution_denial_names_the_fix() -> None:
-    reason = json.loads(_run_hook('make test; echo "$(date) EXIT=$?"'))[
-        "hookSpecificOutput"
-    ]["permissionDecisionReason"]
+    reason = deny_reason(_HOOK, 'make test; echo "$(date) EXIT=$?"')
     assert "rc=$?" in reason
     assert "command substitution" in reason
-
-
-def test_a_command_without_a_pipe_reaches_the_guard() -> None:
-    # No `|` anywhere: only the wrapper's `$?` fall-through gets this far.
-    assert _denied('make test; echo "$(date) EXIT=$?"')
-    assert _denied('make test; echo "$(date) EXIT=${?}"')
-    assert run_bash_hook(_HOOK, "make test; echo done") == ""
 
 
 def test_antigravity_payload_denies_a_status_after_a_substitution() -> None:

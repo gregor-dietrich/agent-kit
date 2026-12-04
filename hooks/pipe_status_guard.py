@@ -1,8 +1,8 @@
 """PreToolUse guard (Bash): never read an exit status the wrong way.
 
 Two rules: never read one through a pipe, and never read ``$?`` after a
-command substitution in the same command (the second rule is the last
-section of this docstring).
+command substitution in the same command. The second is described after the
+first.
 
 ``make test | tail -5`` reports **tail's** exit status, not the gate's, so a
 red gate reads as green. Prose does not fix this: it has been observed in a
@@ -85,40 +85,54 @@ of ``PIPESTATUS`` as "already correct", and therefore waved through a zsh
 command that printed an empty status during a review.
 
 The second rule: a ``$?`` (or ``${?}``) outside single quotes that follows a
-``$(…)`` or backtick substitution in the same simple command reads **that
+``$(…)`` or backtick substitution in the same command reads **that
 substitution's** status, not the previous command's. ``make test > log;
 echo "$(date) EXIT=$?"`` prints date's 0, so a red gate reads as green. It is
 denied, naming the fix: capture ``rc=$?`` right after the command, then
 print it. ``set -o pipefail`` and the pipe-status arrays do not exempt it,
 and the check runs before the first rule's opt-outs. The scan is a
-quote-aware character walk, since the tokenizer drops quotes and reads
+quote-aware character walk over the text ``lift_heredocs`` and
+``logical_lines`` leave, since the tokenizer drops quotes and reads
 ``"$(date) EXIT=$?"`` as one word. A command ends at ``;``, ``&``, ``|``,
 ``&&``, ``||``, ``;;`` and an unquoted newline, but not inside an arithmetic
 ``$(( … ))``, which is transparent: it is no substitution and ends nothing,
-though a substitution inside it counts. A substitution inherits from its
-enclosing command whether one has completed there (``echo "$(true) $(echo
-$?)"``), so a ``$?`` inside a later one is denied too.
+though a substitution inside it counts. A substitution or a subshell
+inherits from its enclosing command whether one has completed there, so a
+``$?`` inside a later one is denied too (``echo "$(true) $(echo $?)"``), and
+so is one in a ``case`` arm after ``case "$(cmd)" in``, whose pattern's
+``)`` ends nothing. Both shells read the substitution's status in each.
 
 Let through: a ``$?`` before the substitution (``echo "rc=$? $(true)"``); a
-single-quoted or ``$'…'`` one; a backslash-escaped ``\\$?`` or ``\\$(``; a
-``$?`` in a comment; a ``$?`` in a separate command from the substitution
+single-quoted or ``$'…'`` one; a backslash-escaped ``\\$?`` or ``\\$(``;
+``$$?`` (the PID and a literal ``?``); a ``$?`` in a comment or a heredoc
+body, which are data; a ``$?`` in a separate command from the substitution
 (``out=$(make test); rc=$?``, ``out=$(make test) || echo $?``), the idiomatic
 capture; arithmetic; process substitution (``<(…)`` and ``>(…)`` set no
-status); a ``$?`` inside the first substitution of a command. Heredoc bodies
-are data, as everywhere in this guard.
+status); a ``$?`` inside the first substitution of a command.
 
 Out of reach, so not denied: a ``$?`` after a separate command in between
 (``grep x f; basename "$(pwd)"; echo $?``: the text cannot show which status
-was meant); a command whose quotes do not balance (unreadable, like
-everywhere here); a ``)`` ending a ``case`` pattern inside a substitution,
-which the walk reads as that substitution's end; a backtick nested in a
-backtick; ``$((`` that is a substitution holding a subshell without a space
-(``$((cd x); y)``); and a ``$?`` behind ``&&`` or ``||`` inside ``[[ … ]]``
-or an arithmetic command ``(( … ))``, which the walk reads as a new command
-although both shells read the substitution's status there. Those two are
-compound commands outside the rule's simple-command scope, and neither
-turned up when the scan was first run over the shell commands of past agent
-sessions, so recognising them is not worth its parsing.
+was meant); text the walk cannot read, as everywhere here: quotes
+``logical_lines`` cannot balance, which includes some balanced nestings
+(``"$(printf "it's")"``), and a walk that ends inside a quote or an open
+construct, which is how a misread shows; a ``$(cat <<'EOF' … EOF)``
+substitution, which ``lift_heredocs`` replaces before the walk; a backtick
+nested in a backtick; ``$((`` that is a substitution holding a subshell
+without a space (``$((cd x); y)``); and a ``$?`` behind ``&&`` or ``||``
+inside ``[[ … ]]`` or an arithmetic command ``(( … ))``, which the walk
+reads as a new command although both shells read the substitution's status
+there.
+
+Denied although no substitution's status is read: a ``case`` pattern's
+``)`` inside a substitution, which the walk takes for that substitution's
+end (and so may also miss a later read); ``${X:-$(cmd)}`` with ``X`` set,
+where the substitution never runs; and, inside a double-quoted
+substitution, a comment or a heredoc fed to anything but ``cat``, which
+``logical_lines``' single quote state keeps as text.
+
+None of the shapes in the last two paragraphs turned up when the scan was
+run over the shell commands of past agent sessions, so recognising them is
+not worth its parsing.
 
 Behavior is pinned by tests/hooks/test_pipe_status_guard.py — a crashed
 PreToolUse hook fails OPEN in the harness, so those tests are what notices
@@ -422,18 +436,22 @@ def _separator_at(text: str, i: int) -> bool:
 
 
 def _reads_substitution_status(text: str) -> bool:
-    """True if a ``$?`` follows a completed substitution in its command."""
+    """True if a ``$?`` follows a completed substitution in its command.
+
+    Only a walk that ends balanced counts: one that ends inside a quote or
+    an open construct has misread the text, which is then let through.
+    """
     stack = [_Frame("top")]
+    hit = False
     i = 0
     while i < len(text):
         frame, c = stack[-1], text[i]
         two = text[i : i + 2]
         step = 1
-        if c == "\\":
+        if c == "\\" or two == "$$":
             step = 2
         elif text.startswith(("$?", "${?"), i):
-            if frame.done:
-                return True
+            hit = hit or frame.done
             step = 2
         elif text.startswith("$((", i):
             stack.append(_Frame("arith", frame.done, 2))
@@ -457,10 +475,8 @@ def _reads_substitution_status(text: str) -> bool:
             stack.append(_Frame("proc", frame.done))
             step = 2
         elif c == "(":
-            if frame.kind == "arith":
-                stack.append(_Frame("arith", frame.done))
-            else:
-                stack.append(_Frame("sh"))
+            kind = "arith" if frame.kind == "arith" else "sh"
+            stack.append(_Frame(kind, frame.done))
         elif c == ")" and frame.kind != "top" and frame.kind != "bt":
             frame.closes -= 1
             if not frame.closes:
@@ -468,7 +484,7 @@ def _reads_substitution_status(text: str) -> bool:
         elif _separator_at(text, i) and frame.kind != "arith":
             frame.done = False
         i += step
-    return False
+    return hit and len(stack) == 1 and not stack[0].quoted
 
 
 def _close(stack: list[_Frame]) -> None:
