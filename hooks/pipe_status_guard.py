@@ -1,4 +1,8 @@
-"""PreToolUse guard (Bash): never read an exit status through a pipe.
+"""PreToolUse guard (Bash): never read an exit status the wrong way.
+
+Two rules: never read one through a pipe, and never read ``$?`` after a
+command substitution in the same command (the second rule is the last
+section of this docstring).
 
 ``make test | tail -5`` reports **tail's** exit status, not the gate's, so a
 red gate reads as green. Prose does not fix this: it has been observed in a
@@ -80,6 +84,42 @@ This arm exists because a first version of this guard treated any mention
 of ``PIPESTATUS`` as "already correct", and therefore waved through a zsh
 command that printed an empty status during a review.
 
+The second rule: a ``$?`` (or ``${?}``) outside single quotes that follows a
+``$(…)`` or backtick substitution in the same simple command reads **that
+substitution's** status, not the previous command's. ``make test > log;
+echo "$(date) EXIT=$?"`` prints date's 0, so a red gate reads as green. It is
+denied, naming the fix: capture ``rc=$?`` right after the command, then
+print it. ``set -o pipefail`` and the pipe-status arrays do not exempt it,
+and the check runs before the first rule's opt-outs. The scan is a
+quote-aware character walk, since the tokenizer drops quotes and reads
+``"$(date) EXIT=$?"`` as one word. A command ends at ``;``, ``&``, ``|``,
+``&&``, ``||``, ``;;`` and an unquoted newline, but not inside an arithmetic
+``$(( … ))``, which is transparent: it is no substitution and ends nothing,
+though a substitution inside it counts. A substitution inherits from its
+enclosing command whether one has completed there (``echo "$(true) $(echo
+$?)"``), so a ``$?`` inside a later one is denied too.
+
+Let through: a ``$?`` before the substitution (``echo "rc=$? $(true)"``); a
+single-quoted or ``$'…'`` one; a backslash-escaped ``\\$?`` or ``\\$(``; a
+``$?`` in a comment; a ``$?`` in a separate command from the substitution
+(``out=$(make test); rc=$?``, ``out=$(make test) || echo $?``), the idiomatic
+capture; arithmetic; process substitution (``<(…)`` and ``>(…)`` set no
+status); a ``$?`` inside the first substitution of a command. Heredoc bodies
+are data, as everywhere in this guard.
+
+Out of reach, so not denied: a ``$?`` after a separate command in between
+(``grep x f; basename "$(pwd)"; echo $?``: the text cannot show which status
+was meant); a command whose quotes do not balance (unreadable, like
+everywhere here); a ``)`` ending a ``case`` pattern inside a substitution,
+which the walk reads as that substitution's end; a backtick nested in a
+backtick; ``$((`` that is a substitution holding a subshell without a space
+(``$((cd x); y)``); and a ``$?`` behind ``&&`` or ``||`` inside ``[[ … ]]``
+or an arithmetic command ``(( … ))``, which the walk reads as a new command
+although both shells read the substitution's status there. Those two are
+compound commands outside the rule's simple-command scope, and neither
+turned up when the scan was first run over the shell commands of past agent
+sessions, so recognising them is not worth its parsing.
+
 Behavior is pinned by tests/hooks/test_pipe_status_guard.py — a crashed
 PreToolUse hook fails OPEN in the harness, so those tests are what notices
 a broken guard. Shared plumbing and the shell tokenizer live in hook_lib.py.
@@ -88,6 +128,7 @@ a broken guard. Shared plumbing and the shell tokenizer live in hook_lib.py.
 import os
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 from hook_lib import (
     ENV_ASSIGN,
@@ -96,6 +137,8 @@ from hook_lib import (
     deny,
     effective_tool,
     git_subcommand,
+    lift_heredocs,
+    logical_lines,
     read_payload,
     strip_heredocs,
     tokenize_lines,
@@ -346,6 +389,97 @@ def _pipelines(text: str) -> list[tuple[list[list[str]], str]]:
     return out
 
 
+@dataclass
+class _Frame:
+    """One open construct of the ``$?`` scan, with its own quote state.
+
+    *kind* is ``top``, ``sub`` (``$(``), ``bt`` (backtick), ``arith``,
+    ``proc`` (``<(``, ``>(``) or ``sh`` (a bare subshell). *done* means a
+    substitution has completed in the current command; *closes* counts the
+    ``)`` still needed (``$((`` takes two).
+    """
+
+    kind: str
+    done: bool = False
+    closes: int = 1
+    quoted: bool = False
+
+
+def _after_single_quote(text: str, i: int, escapes: bool) -> int:
+    """Index after the single quote closing the one opened before *i*."""
+    while i < len(text) and text[i] != "'":
+        i += 2 if escapes and text[i] == "\\" else 1
+    return i + 1
+
+
+def _separator_at(text: str, i: int) -> bool:
+    """True if ``text[i]`` ends a command (``>&``, ``>|``, ``&>`` do not)."""
+    return text[i] in ";\n" or (
+        text[i] in "&|"
+        and text[i - 1 : i] not in {">", "<"}
+        and text[i : i + 2] != "&>"
+    )
+
+
+def _reads_substitution_status(text: str) -> bool:
+    """True if a ``$?`` follows a completed substitution in its command."""
+    stack = [_Frame("top")]
+    i = 0
+    while i < len(text):
+        frame, c = stack[-1], text[i]
+        two = text[i : i + 2]
+        step = 1
+        if c == "\\":
+            step = 2
+        elif text.startswith(("$?", "${?"), i):
+            if frame.done:
+                return True
+            step = 2
+        elif text.startswith("$((", i):
+            stack.append(_Frame("arith", frame.done, 2))
+            step = 3
+        elif two == "$(":
+            stack.append(_Frame("sub", frame.done))
+            step = 2
+        elif c == "`" and frame.kind != "bt":
+            stack.append(_Frame("bt", frame.done))
+        elif c == "`":
+            _close(stack)
+        elif frame.quoted:
+            frame.quoted = c != '"'
+        elif c == "'":
+            step = _after_single_quote(text, i + 1, False) - i
+        elif two == "$'":
+            step = _after_single_quote(text, i + 2, True) - i
+        elif c == '"':
+            frame.quoted = True
+        elif c in "<>" and text[i + 1 : i + 2] == "(" and frame.kind != "arith":
+            stack.append(_Frame("proc", frame.done))
+            step = 2
+        elif c == "(":
+            if frame.kind == "arith":
+                stack.append(_Frame("arith", frame.done))
+            else:
+                stack.append(_Frame("sh"))
+        elif c == ")" and frame.kind != "top" and frame.kind != "bt":
+            frame.closes -= 1
+            if not frame.closes:
+                _close(stack)
+        elif _separator_at(text, i) and frame.kind != "arith":
+            frame.done = False
+        i += step
+    return False
+
+
+def _close(stack: list[_Frame]) -> None:
+    """Pop the innermost frame, passing what it completed to its parent."""
+    frame = stack.pop()
+    if frame.kind in {"sub", "bt"}:
+        stack[-1].done = True
+    elif frame.kind == "arith":
+        stack[-1].done = frame.done
+
+
 def _is_predicate(name: str, args: list[str]) -> bool:
     """True for ``sort -c``/``-C``/``--check``, whose status is its answer."""
     options = args[: args.index("--")] if "--" in args else args
@@ -477,6 +611,18 @@ def _unreadable_pipefail_mention(raw: str, parsed_lines: int) -> bool:
 
 def main() -> None:
     raw = command_text(tool_input(read_payload()))
+    # Before every opt-out below: neither pipefail nor a pipe-status array
+    # changes which command a `$?` after a substitution reads.
+    lines = logical_lines(lift_heredocs(raw)[0])
+    if lines is not None and _reads_substitution_status("\n".join(lines)):
+        deny(
+            "This $? reads the exit status of the command substitution "
+            "before it in the same command, not the previous command's: in "
+            "'echo \"$(date) EXIT=$?\"' it is date's 0, so a red gate reads "
+            "as green. Capture the status right after the command, then "
+            "print it: 'cmd > out.log 2>&1; rc=$?; echo \"$(date) "
+            "EXIT=$rc\"'."
+        )
     # Heredoc bodies are prose and must not be read as commands — nor as
     # claims about pipe status: a commit message quoting "${PIPESTATUS[0]}"
     # is documentation, not a check. The pipeline split strips them itself

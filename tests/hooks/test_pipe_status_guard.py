@@ -584,3 +584,148 @@ def test_antigravity_run_command_payload_denies_and_allows() -> None:
     assert parsed["decision"] == "deny"
     assert "pipestatus" in parsed["reason"]
     assert run_agy_command_hook(_HOOK, "git log | head -5") == ""
+
+
+# --- a `$?` read after a command substitution in the same command ----------
+#
+# `make test > log; echo "$(date) EXIT=$?"` prints date's 0: the substitution
+# completes first, so a red gate reads as green. Neither pipefail nor a
+# pipe-status array changes that, and there is no pipe in the command at all,
+# so these also pin that the wrapper's prefilter lets a `$?` through.
+
+_SUBST_DENIED = [
+    # The core case, and its backtick and `${?}` forms.
+    'false; echo "$(true) rc=$?"',
+    'make test > log 2>&1; echo "$(date) EXIT=$?"',
+    'echo "`date` rc=${?}"',
+    # Separate words, and an assignment-only command.
+    'echo "$(date)" "rc=$?"',
+    "x=$(make test) y=$?",
+    # A later substitution inherits that one has completed; so does a
+    # nested one.
+    'echo "$(true) $(echo in=$?)"',
+    'echo "$(echo "$(true)" in=$?)"',
+    # Arithmetic is transparent: a substitution inside it counts.
+    "echo $(( $(true) + $? ))",
+    # Quotes that must not confuse the scan: a literal apostrophe in double
+    # quotes, single quotes inside a substitution, an ANSI-C string.
+    'echo "$(date) it\'s rc=$?"',
+    "echo \"$(grep 'x' f) rc=$?\"",
+    "echo \"`grep 'x' f` rc=$?\"",
+    "echo $'a' \"$(date)\" $?",
+    # `$( (` is a substitution holding a subshell, `$((` is arithmetic.
+    'echo "$( (cd x && make test) ) rc=$?"',
+    # A case pattern's `)` ends nothing.
+    'case "$(make test)" in *) echo $?;; esac',
+    # A redirection's `&` or `|` is no separator.
+    'echo "$(date)" 2>&1 "rc=$?"',
+    'echo "$(date)" >| f "rc=$?"',
+    'echo "$(date)" &> f "rc=$?"',
+    # Newlines: quoted ones, and an unquoted one inside the substitution.
+    'echo "$(\ntrue\n) rc=$?"',
+    'echo $(\ntrue\n) "rc=$?"',
+    # The outer shell expands both inside double quotes.
+    'bash -c "echo $(date) $?"',
+    # pipefail does not fix it.
+    'set -o pipefail; make test > log; echo "$(date) EXIT=$?"',
+]
+
+
+@pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash"])
+@pytest.mark.parametrize("command", _SUBST_DENIED)
+def test_status_read_after_a_substitution_is_denied(
+    command: str, shell: str
+) -> None:
+    assert _denied(command, shell)
+
+
+def test_a_pipe_status_array_does_not_exempt_it() -> None:
+    assert _denied(
+        'echo "${pipestatus[1]}"; echo "$(date) EXIT=$?"', "/bin/zsh"
+    )
+    assert _denied(
+        'echo "${PIPESTATUS[0]}"; echo "$(date) EXIT=$?"', "/bin/bash"
+    )
+
+
+_SUBST_ALLOWED = [
+    # `$?` before the substitution in its command.
+    'false; echo "rc=$? $(true)"',
+    # Single-quoted, ANSI-C and backslash-escaped are literal.
+    "echo \"$(date)\" 'rc=$?'",
+    "awk '{print $?}' \"$(ls f)\"",
+    'echo "$(date) \\$?"',
+    'echo "\\$(date) rc=$?"',
+    "echo $(date) $'rc=$?'",
+    # The idiomatic capture: separate commands.
+    "out=$(make test); rc=$?",
+    'out=$(make test) || echo "failed: $?"',
+    "x=$(true) && echo $?",
+    "if out=$(make test); then echo $?; fi",
+    'echo "$(true)" | grep y; echo $?',
+    # Arithmetic is no substitution; process substitution sets no status.
+    "echo $(( 1 + 1 )) rc=$?",
+    'cat <(true) "rc=$?"',
+    'tee >(cat) "rc=$?"',
+    # The first substitution's own `$?` reads the previous command.
+    'echo "$(echo in=$?)"',
+    # A comment, and a subshell's own commands.
+    "echo $(date) # rc=$?",
+    "(true) && echo $?",
+    # Unbalanced quotes are unreadable, so not checked by this rule.
+    'echo "$(date) rc=$?',
+    # The fix the denial recommends.
+    'make test > log 2>&1; rc=$?; echo "$(date) EXIT=$rc"',
+    # Out of reach: the text cannot show which status was meant.
+    'grep x f; basename "$(pwd)"; echo $?',
+    # Out of reach by choice: compound commands, where both shells read the
+    # substitution's status but the scan reads `&&` as a new command.
+    '[[ "$(make test)" == x && $? -eq 0 ]]',
+    "(( $(make test; echo 1) && $? == 0 ))",
+]
+
+
+@pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash"])
+@pytest.mark.parametrize("command", _SUBST_ALLOWED)
+def test_status_reads_that_are_not_after_a_substitution_pass(
+    command: str, shell: str
+) -> None:
+    assert not _denied(command, shell)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # Heredoc bodies are data, bare or inside a substitution.
+        ("git commit -F - <<'EOF'\nNever write echo \"$(date) EXIT=$?\".\nEOF"),
+        (
+            "git commit -m \"$(cat <<'EOF'\n"
+            'Never write echo "$(date) EXIT=$?".\n'
+            'EOF\n)"'
+        ),
+    ],
+)
+def test_a_heredoc_body_quoting_the_pattern_is_data(command: str) -> None:
+    assert not _denied(command)
+
+
+def test_the_substitution_denial_names_the_fix() -> None:
+    reason = json.loads(_run_hook('make test; echo "$(date) EXIT=$?"'))[
+        "hookSpecificOutput"
+    ]["permissionDecisionReason"]
+    assert "rc=$?" in reason
+    assert "command substitution" in reason
+
+
+def test_a_command_without_a_pipe_reaches_the_guard() -> None:
+    # No `|` anywhere: only the wrapper's `$?` fall-through gets this far.
+    assert _denied('make test; echo "$(date) EXIT=$?"')
+    assert _denied('make test; echo "$(date) EXIT=${?}"')
+    assert run_bash_hook(_HOOK, "make test; echo done") == ""
+
+
+def test_antigravity_payload_denies_a_status_after_a_substitution() -> None:
+    out = run_agy_command_hook(_HOOK, 'make test; echo "$(date) EXIT=$?"')
+    parsed = json.loads(out)
+    assert parsed["decision"] == "deny"
+    assert "rc=$?" in parsed["reason"]
