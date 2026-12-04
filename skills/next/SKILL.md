@@ -1,10 +1,11 @@
 ---
 name: next
-description: "Takes a goal from the tracker to opened PRs: a milestone, a set of issues or a goal in prose, or no goal at all. Reads the tracker's open issues, presents options for bundling the work into subagent dispatches and one or more PRs with a recommendation, and once the operator chooses, runs /agent-kit:plan-create where a design is still open, /agent-kit:plan-run, the push gate, the push and the PRs. Open PRs it is given, or finds conflicted or holding unresolved review threads when given no goal, go through /agent-kit:upkeep's rebase and triage instead. With --review, /agent-kit:ai-review auto and its fixes run before the push, and the PR records it. Use whenever asked to work through or land a milestone, to pick up the open issues, or to take a goal from plan to PR. With --vms <n>, it shares the PRs among up to n machines, this one included, and writes an /agent-kit:next prompt for each session it does not run."
+description: "Takes a goal from the tracker to opened PRs: a milestone, a set of issues, open PRs or a goal in prose, or no goal at all. Reads the tracker's open issues, presents options for bundling the work into subagent dispatches and one or more PRs with a recommendation, and once the operator chooses, runs /agent-kit:plan-create where a design is still open, /agent-kit:plan-run, the push gate, the push and the PRs. Open PRs it is given, or finds conflicted or holding unresolved review threads when given no goal, go through /agent-kit:upkeep's rebase and triage instead. With --review, /agent-kit:ai-review auto and its fixes run before the push, and the PR records it. Use whenever asked to work through or land a milestone, to pick up the open issues, or to take a goal from plan to PR. With --vms <n>, it shares the PRs among up to n machines, this one included, and writes an /agent-kit:next prompt for each session it does not run."
 argument-hint: "[milestone | issue #s | PR #s | a goal in prose] [--review] [--vms <n>]"
 ---
 
-Take the next piece of work to opened PRs: **$ARGUMENTS**
+Take the next piece of work to opened PRs, or open PRs through upkeep:
+**$ARGUMENTS**
 
 (With no goal given, discover one: see Stage 0, "No goal". `--review` and
 `--vms <n>` (Stage 1, "Across machines") may come with or without a goal.)
@@ -20,10 +21,10 @@ how many dispatches and how many PRs. Make that cut early, make it visibly,
 and let the operator decide it before any work starts. Cutting it later,
 while implementing, buries a scope decision in a diff.
 
-This skill owns that cut, which machine runs each PR, and the order of
-the stages, and nothing else. Each stage's method belongs to its own
-skill: invoke it, or read it where this skill names a section, and never
-restate it here.
+This skill owns that cut, which machine runs each PR, which open PRs get
+upkeep, and the order of the stages, and nothing else. Each stage's
+method belongs to its own skill: invoke it, or read it where this skill
+names a section, and never restate it here.
 
 ## Dispatch policy
 
@@ -60,9 +61,10 @@ never in a commit message or the review comment.
 
 For an open PR among the targets (Stage 0, "Open PRs"), picking asks for
 `/agent-kit:upkeep` to run on it, and for no more: under `rebase`, one
-push of the rebased branch with its explicit lease; under `triage`, one
-push of the fixes the operator approves at triage's own approval
-question, which also covers the forge writes that answer names.
+force push of the rebased branch with its explicit lease, which the pick
+confirms for upkeep; under `triage`, one push of the fixes the operator
+approves at triage's own approval question, which also covers the forge
+writes that answer names.
 
 Where the project's rules say work lands some other way (straight to the
 default branch, say), state the conflict in Stage 1 and ask. Do not pick
@@ -127,16 +129,17 @@ a work set whose every item is in flight does not resolve either.
 ### Open PRs
 
 A goal that names open PRs makes each one its own item, already cut: it
-gets no bundling options and no plan. For each, read whether its base
-conflicts with it (`mergeable` in `gh pr view <N> --json` or in
-`tea pr <N> --comments -o json`; GitHub's `UNKNOWN` is not yet
-computed, so read it again after a short wait, and report it as unknown
-where it stays so) and whether it holds unresolved review
-threads (the reads `<base>/../upkeep/references/triage.md`, Stage 0,
-names, `<base>` being this skill's base directory). A conflicted PR
-needs `/agent-kit:upkeep rebase`, and every PR named gets
-`/agent-kit:upkeep triage`, which reads more than threads. A closed or
-merged PR does not resolve.
+gets no bundling options and no plan. A number resolves as a PR where the
+forge has a PR by that number, else as an issue. Read each PR's conflict
+and, for "No goal" discovery only, its unresolved review threads as
+`<base>/../upkeep/references/triage.md`, Stage 0, sets out (`<base>` being
+this skill's base directory). A conflicted PR needs
+`/agent-kit:upkeep rebase`, and every open PR this run targets gets
+`/agent-kit:upkeep triage`, which reads more than threads. A PR source that
+cannot be read (no `gh` or `tea`, a failed read) is reported as unread,
+never as no PR needing upkeep. A closed or merged PR does not resolve. A
+PR whose head lives in another repository is not handled: upkeep stops on
+it. List it as such, and leave it out of the offered work, saying so.
 
 ### No goal
 
@@ -144,17 +147,18 @@ Discover candidates, in this order, and stop at the first source that
 yields any:
 
 1. open PRs that are conflicted or hold unresolved review threads, read
-   as "Open PRs" above sets out;
-2. the tracker: open milestones, then open issues outside one, and
-   leftover plans in `.plans/`;
-3. the repository's docs: a roadmap, TODO or open-questions section in
+   as "Open PRs" above sets out, and the tracker (open milestones, then
+   open issues outside one, and leftover plans in `.plans/`), read
+   together and offered together;
+2. the repository's docs: a roadmap, TODO or open-questions section in
    `README.md`, `docs/`, or similar Markdown files.
 
 If no source yields any candidates, the only way left to make a
 suggestion is to sweep the code, and that sweep costs dispatches. Ask
 before paying for it. Say that the open PRs, the tracker and the docs hold
-no open work, and ask what the goal is. Offer the sweep as one answer and
-state its dispatch count. Do not run it as a default.
+no open work (an unread source excepted, reported as unread), and ask what
+the goal is. Offer the sweep as one answer and state its dispatch count.
+Do not run it as a default.
 
 ## Stage 1 — Options (main loop; the choice is the operator's)
 
@@ -196,9 +200,9 @@ Bundle by what a reviewer reads and what can merge alone:
 
 Open PRs (Stage 0, "Open PRs") are listed apart from the work set, one
 line each: the upkeep modes it needs, `rebase` before `triage`, and the
-remote its branch is pushed to. They take no part in the bundling
-options, which cover the other items only; a goal of open PRs alone is
-presented for confirmation.
+remote its branch is pushed to. They sit next to the bundling options,
+not instead of them, and take no part in them, which cover the other
+items only; a goal of open PRs alone is presented for confirmation.
 
 Several PRs in one session make the session long. Where an option carries
 more than a few, offer to run each one as its own `/agent-kit:next`
@@ -345,10 +349,13 @@ Then, for each PR:
    unreviewed and gets reviewed again, or reads as reviewed when nobody
    can say how.
 
-An open PR takes neither a plan nor steps 1 to 5: it runs
-`/agent-kit:upkeep rebase <N>` where it is conflicted, then
-`/agent-kit:upkeep triage <N>`. `--review` does not apply to it: triage
-ends with its own review recommendation, which Stage 3 carries.
+Open PRs run before the new PRs, in the order named. An open PR takes
+neither a plan nor steps 1 to 5: it runs `/agent-kit:upkeep rebase <N>`
+where it is conflicted, then `/agent-kit:upkeep triage <N>`. A rebase
+stopped mid-way holds the checkout: the PRs after it in this session wait
+until it is resolved or aborted. `--review` does not apply to an open
+PR: triage ends with its own review recommendation, which Stage 3
+carries.
 
 A PR that stops (a plan-run stop condition, a gate that stays red, a
 proposal or any question a stage skill puts to the operator, still

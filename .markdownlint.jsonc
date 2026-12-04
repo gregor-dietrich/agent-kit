@@ -1,4 +1,4 @@
-// devkit's profile, minus MD041: the agent definitions and four skills put
+// devkit's profile, minus MD041: the agent definitions and some skills put
 // prose, not a heading, after their frontmatter, and
 // hooks/session-context.md is injected into every session as it stands.
 // MD024 allows repeated headings (Added, Changed, Fixed) across distinct
