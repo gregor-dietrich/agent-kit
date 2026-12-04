@@ -4,6 +4,60 @@ All notable user-facing changes to `agent-kit` are documented here.
 Releases `v0.1.0` through `v0.5.1` predate this file and are recorded in
 git tag annotations (`git tag -n1 'v0.*'`).
 
+## [0.9.0] - 2026-12-05
+
+### Added
+
+- `/agent-kit:upkeep` handles open work on the forge in three modes.
+  `rebase` fetches a PR conflicted with its base, rebases it, verifies
+  the resolved conflicts, updates the `.git-blame-ignore-revs` entries
+  the rewrite changed and force-pushes with an explicit lease, which only
+  a typed or confirmed invocation authorises. `triage` verifies a PR's
+  open findings (review threads, review bodies, comments, pending
+  proposals), recommends a destination for each and applies what the
+  operator approves. `security` does the same for a GitHub repository's
+  security advisories and Dependabot, code scanning and secret scanning
+  alerts. Every forge write waits for approval, and no mode asks for or
+  suggests a review bot's run. `rebase` and `triage` stop on a PR whose
+  head lives in another repository.
+- An install check (`hooks/install_check.py`), a third SessionStart hook
+  for Claude Code, reports an install that deviates from the documented
+  one: a session directory that declares agent-kit in
+  `.claude/settings.json` or holds a project-scope install record for it,
+  a marketplace source with no `ref` (the install tracks unreleased
+  `main`), or a marketplace clone not on the branch its `ref` names. It
+  prints one fixed line per deviation, echoes nothing it read, and asks
+  the agent to report rather than repair (#137). It stays quiet under
+  Codex and is not registered for Antigravity. Under Codex, open `/hooks`
+  once after updating to trust its hook command.
+
+### Changed
+
+- The pipe-status guard denies a `$?` (or `${?}`) read after a `$(...)`
+  or backtick substitution in the same command, which reads the
+  substitution's status, not the previous command's:
+  `make test > log; echo "$(date) EXIT=$?"` prints date's 0 (#144). The
+  deny names the fix, `cmd; rc=$?; echo "$(date) EXIT=$rc"`. A `$?` in a
+  separate command (`out=$(make test); rc=$?`) or before the
+  substitution is let through. Also denied, though no substitution's
+  status is read: a `case` pattern's `)` inside a substitution,
+  `${X:-$(cmd)}` with `X` set, and, inside a double-quoted substitution,
+  a comment or a heredoc fed to anything but `cat`. The guard's
+  docstring lists the shapes it leaves out of reach.
+- `/agent-kit:next` takes open PRs as targets (`PR #s`), and with no goal
+  offers open PRs that are conflicted or hold unresolved review threads
+  alongside the tracker. A picked PR runs `/agent-kit:upkeep rebase`
+  where conflicted, then `/agent-kit:upkeep triage`, before any new PR.
+- The Antigravity bridge no longer advises a re-dispatch for a refused
+  step in a shape agy writes itself (no tool name, tool info on a plain
+  step, a non-string type or name): it says a re-dispatch likely fails
+  the same way. A step naming a tool keeps the re-dispatch advice (#135).
+
+### Fixed
+
+- Every hook exits quietly on a payload that is not valid UTF-8 or is
+  nested too deep to parse, instead of crashing.
+
 ## [0.8.0] - 2026-12-03
 
 ### Changed
