@@ -130,9 +130,12 @@ where the substitution never runs; and, inside a double-quoted
 substitution, a comment or a heredoc fed to anything but ``cat``, which
 ``logical_lines``' single quote state keeps as text.
 
-None of the shapes in the last two paragraphs turned up when the scan was
-run over the shell commands of past agent sessions, so recognising them is
-not worth its parsing.
+The shapes in the last two paragraphs are left as they are on cost:
+recognising them takes parsing of its own (the ``[[``/``((`` arm took 14
+lines; the rest would re-implement what ``hook_lib`` reads for every
+guard), and each new arm is one more way to misread. That none turned up
+in the shell commands of past agent sessions says only that they are rare:
+the slip this rule exists for turned up there once.
 
 Behavior is pinned by tests/hooks/test_pipe_status_guard.py — a crashed
 PreToolUse hook fails OPEN in the harness, so those tests are what notices
