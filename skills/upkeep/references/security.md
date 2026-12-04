@@ -60,8 +60,8 @@ it, so each such write is proposed saying that it discloses.
 
 A secret's value is never written anywhere (the report, a scratchpad
 file, a commit, a comment), which is why the read passes
-`hide_secret=true`. Cite the alert's number: no comment or report names a
-secret's location, and a fix diff that shows it is proposed as
+`hide_secret=true`. Cite the alert's number: a secret's location appears
+only in the local report, and a fix diff that shows it is proposed as
 disclosing. Every dispatch prompt under this mode carries this
 rule: a verifier or scout reads the flagged location without quoting
 the value, and searches history by the alert's commit and path, never

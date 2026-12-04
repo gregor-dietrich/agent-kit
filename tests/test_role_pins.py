@@ -866,6 +866,28 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/upkeep/references/rebase.md",
+            "The operator confirms before the rebase runs when it may not"
+            " be the right operation",
+            id="rebase-asks-before-a-risky-rebase",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "`git range-diff --no-abbrev --creation-factor=100 <base-tip>"
+            " <lease> HEAD`",
+            id="rebase-pairs-every-commit",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "on an older git, ask instead of folding",
+            id="rebase-asks-before-folding-on-old-git",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "holds no subject starting `fixup!`, else stop",
+            id="rebase-checks-the-fold-left-no-fixup",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
             "every entry the branch adds is a full hash",
             id="rebase-checks-blame-entries-are-full-hashes",
         ),
@@ -889,6 +911,11 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             "skills/upkeep/references/triage.md",
             "Push once, after the last commit, without force",
             id="triage-pushes-without-force",
+        ),
+        pytest.param(
+            "skills/upkeep/references/triage.md",
+            "(cross-repository stop and branch-name check included)",
+            id="triage-stops-on-a-cross-repository-head",
         ),
         pytest.param(
             "skills/upkeep/references/triage.md",
@@ -943,10 +970,26 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             id="security-dispatches-carry-the-secret-rule",
         ),
         pytest.param(
+            "skills/upkeep/references/security.md",
+            "every such step is asked first",
+            id="security-asks-before-anything-leaves-the-machine",
+        ),
+        pytest.param(
+            "skills/upkeep/references/security.md",
+            "a secret's location appears only in the local report",
+            id="security-keeps-a-secrets-location-local",
+        ),
+        pytest.param(
             "skills/next/SKILL.md",
             "and for no more: under `rebase`, one force push of the"
             " rebased branch with its explicit lease",
             id="next-open-pr-pick-authorises-upkeep-only",
+        ),
+        pytest.param(
+            "skills/next/SKILL.md",
+            "under `triage`, one push of the fixes the operator approves at"
+            " triage's own approval question",
+            id="next-triage-pick-authorises-the-approved-fixes-only",
         ),
         pytest.param(
             "skills/next/SKILL.md",

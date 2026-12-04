@@ -127,8 +127,8 @@ The forge action is what the item's source needs once the item is
 routed: a reply, a thread to resolve, an edit to the PR description (rebuilt as
 SKILL.md's forge-write rule sets out), or nothing. A reply is drafted in
 full, with a `<fix commit>` placeholder filled in when posted; a change
-of substance after the re-read against the pushed diff goes back to the
-operator.
+of substance after ai-review Stage 4's re-read of drafts goes back to
+the operator.
 
 End with the approval question, then **stop and wait**. The operator
 approves by number or by class ("every fix"), and may amend any line.
@@ -148,12 +148,10 @@ destination").
 - Commit on the PR's head branch. Before the push, `git rev-list
   <pre-fix>..HEAD` lists only this run's fix commits, else stop and ask.
   Push once, after the last commit, without force, as
-  `git push <remote> HEAD:refs/heads/<head>` (the branch has no
-  upstream), behind the push gate `agent-kit:push-gate` sets out. A
-  rejected push stops and is reported.
+  `git push <remote> HEAD:refs/heads/<head>`, behind the push gate
+  `agent-kit:push-gate` sets out. A rejected push stops and is reported.
 - Then make the approved forge writes, exactly as approved: replies,
-  each re-read against the pushed diff and citing its fix commit,
-  resolved threads, description edits, filed issues.
+  each citing its fix commit, resolved threads, description edits, filed issues.
 
 ## Stage 4 — Report, then the review recommendation
 
