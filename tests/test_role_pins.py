@@ -785,6 +785,11 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/upkeep/SKILL.md",
+            "None adds a closing keyword before an issue reference",
+            id="upkeep-adds-no-closing-keyword",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
             "are the ask only of an invocation the operator typed or confirmed",
             id="upkeep-push-ask-needs-the-operators-invocation",
         ),
@@ -839,8 +844,15 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/upkeep/references/rebase.md",
-            "stop before fetching anything and say why",
+            "the push target is another repository, and the gates would"
+            " run that repository's code as the operator",
             id="rebase-stops-on-a-cross-repository-head",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "Where `<head>` or `<base-branch>` holds anything outside"
+            " `[A-Za-z0-9._/-]` or starts with `-`, stop and ask",
+            id="rebase-checks-branch-names",
         ),
         pytest.param(
             "skills/upkeep/references/rebase.md",
@@ -884,6 +896,12 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             id="triage-pushes-only-its-fixes",
         ),
         pytest.param(
+            "skills/upkeep/references/triage.md",
+            "Stage 0 starts over after rebase's push, so that `<pre-fix>`"
+            " is the rebased head",
+            id="triage-pre-fix-is-the-rebased-head",
+        ),
+        pytest.param(
             "skills/upkeep/references/security.md",
             "Until the operator publishes it, nothing public names"
             " or describes it",
@@ -913,6 +931,16 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             "skills/upkeep/references/security.md",
             "so each such write is proposed saying that it discloses",
             id="security-disclosing-writes-say-so",
+        ),
+        pytest.param(
+            "skills/upkeep/references/security.md",
+            "nor handed to a tool that verifies it",
+            id="security-never-hands-a-credential-to-a-verifier",
+        ),
+        pytest.param(
+            "skills/upkeep/references/security.md",
+            "Every dispatch prompt under this mode carries this rule",
+            id="security-dispatches-carry-the-secret-rule",
         ),
         pytest.param(
             "skills/next/SKILL.md",

@@ -131,9 +131,10 @@ a work set whose every item is in flight does not resolve either.
 A goal that names open PRs makes each one its own item, already cut: it
 gets no bundling options and no plan. A number resolves as a PR where the
 forge has a PR by that number, else as an issue. Read each PR's conflict
-and, for "No goal" discovery only, its unresolved review threads as
-`<base>/../upkeep/references/triage.md`, Stage 0, sets out (`<base>` being
-this skill's base directory). A conflicted PR needs
+and, for "No goal" discovery only, its unresolved review threads as the
+Stage 0 `mergeable` read and review-thread read of
+`<base>/../upkeep/references/triage.md` set out, not its checkout
+(`<base>` being this skill's base directory). A conflicted PR needs
 `/agent-kit:upkeep rebase`, and every open PR this run targets gets
 `/agent-kit:upkeep triage`, which reads more than threads. A PR source that
 cannot be read (no `gh` or `tea`, a failed read) is reported as unread,
@@ -299,7 +300,7 @@ plan that depends on how an earlier PR turns out, which waits for that PR.
 Then, for each PR:
 
 1. **Branch** without upstream tracking (e.g.
-   `git switch --no-track -c <branch> <remote>/<base>`) from a freshly
+   `git switch --no-track -c <branch> <remote>/<default-branch>`) from a freshly
    fetched tip of the default branch (the fetch's timeout and fallback are
    as `agent-kit:delegation`, "The policy", sets out), or from the earlier
    PR's branch when the PR is stacked, unless Stage 0 found a local branch
@@ -349,7 +350,8 @@ Then, for each PR:
    unreviewed and gets reviewed again, or reads as reviewed when nobody
    can say how.
 
-Open PRs run before the new PRs, in the order named. An open PR takes
+Open PRs run first, before "Plans first" and any new PR, in the order
+Stage 1 lists them. An open PR takes
 neither a plan nor steps 1 to 5: it runs `/agent-kit:upkeep rebase <N>`
 where it is conflicted, then `/agent-kit:upkeep triage <N>`. A rebase
 stopped mid-way holds the checkout: the PRs after it in this session wait

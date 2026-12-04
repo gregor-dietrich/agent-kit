@@ -6,6 +6,12 @@ of what replaces that file's PR-bound sources, questions and
 destinations; its Stage 0 ground (the decisions log, the open issue
 list) still applies. Another forge has none of these: say so and stop.
 
+`security` has no PR, so `triage.md`'s PR-bound target and checkout step
+does not apply. The run fetches the default branch (under the bounded
+timeout `agent-kit:delegation`, "The policy", sets out) and verifies
+against that tip, on a clean tree, without switching the operator's
+branch where the tree is not clean: ask instead.
+
 ## Sources
 
 All four kinds, each read with `gh api --paginate`, its parameters in
@@ -47,16 +53,16 @@ the operator directs (such as the advisory's temporary private fork),
 every such step is asked first, and a fix's diff and its test describe
 it too.
 
-A code scanning alert verified as reachable, a Dependabot alert whose
-vulnerable path this project reaches, and a live secret are kept to the
-same rule until fixed or rotated: a public issue, PR, commit message or
-comment about one discloses it, so each such write is proposed saying
-that it discloses.
+Until fixed or rotated, a public issue, PR, commit message or comment
+about a code scanning alert verified as reachable, a Dependabot alert
+whose vulnerable path this project reaches, or a live secret discloses
+it, so each such write is proposed saying that it discloses.
 
 A secret's value is never written anywhere (the report, a scratchpad
 file, a commit, a comment), which is why the read passes
-`hide_secret=true`. Cite the alert's number; its location appears only
-in the local report. Every dispatch prompt under this mode carries this
+`hide_secret=true`. Cite the alert's number: no comment or report names a
+secret's location, and a fix diff that shows it is proposed as
+disclosing. Every dispatch prompt under this mode carries this
 rule: a verifier or scout reads the flagged location without quoting
 the value, and searches history by the alert's commit and path, never
 by the value.

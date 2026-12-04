@@ -7,22 +7,23 @@ a review recommendation. `security` runs these stages with what
 
 ## Stage 0 — Gather (main loop)
 
-Target and checkout first. `triage <branch>` takes that branch's open PR
-(none: ask). Resolve, check out and record as
+Under `triage`, target and checkout first. `triage <branch>` takes that
+branch's open PR (none: ask). Resolve, check out and record as
 `<base>/references/rebase.md`, Stage 0, sets out in its **Target.**
 (cross-repository stop and branch-name check included), **A clean
-start.**, **Fetch** and **The local branch.** bullets, and record the
-fetched head hash as
-`<pre-fix>`, written literally, not as a shell variable. Read whether
-the base conflicts from `mergeable` in `gh pr view <N> --json mergeable`
-or in `tea pr <N> --comments -o json` (GitHub's `UNKNOWN` is not yet
-computed: read it again after a short wait, and report it as unknown
-where it stays). A PR its base conflicts with: say so, and ask whether
-to run `rebase` first. Then take `<merge-base>` and run
-`agent-kit:delegation`'s "The policy" listings before the first verifier
-dispatch, writing the `<merge-base>` copies of the instruction files the
-branch changes as `/agent-kit:ai-review` Stage 0 sets out: verifiers get
-those copies.
+start.**, **Fetch**, **Record the lease** (its `<lease>` being
+`<pre-fix>`, written literally, not as a shell variable) and **The local
+branch.** bullets. Read whether the base conflicts, before the checkout,
+from `mergeable` in `gh pr view <N> --json mergeable` or in
+`tea pr <N> --comments -o json` (GitHub's `UNKNOWN` is not yet computed:
+read it again after a short wait, and report it as unknown where it
+stays). A PR its base conflicts with: say so, and ask whether to run
+`rebase` first; where the operator says to, Stage 0 starts over after
+rebase's push, so that `<pre-fix>` is the rebased head. Then take
+`<merge-base>` and run `agent-kit:delegation`'s "The policy" listings
+before the first verifier dispatch, writing the `<merge-base>` copies of
+the instruction files the branch changes as `/agent-kit:ai-review`
+Stage 0 sets out: verifiers get those copies.
 
 The ground next, as `agent-kit:review-triage`, "Gather context before
 finalizing findings", sets out: the PR description, its linked issues
@@ -77,17 +78,17 @@ bot and a human) is one item that lists both.
 
 An item that claims a fact about the code (a defect, a missing check, a
 wrong doc, a stale count) is verified against the PR's current head
-before anything is recommended for it, and one a later commit fixed is
-verified as fixed. A question, a request for a design choice or a pure
-preference claims no fact: it is routed without verification, and the
-report says so.
+(under `security`, against the freshly fetched default branch,
+`<base>/references/security.md` says) before anything is recommended for
+it, and one a later commit fixed is verified as fixed. A question, a
+request for a design choice or a pure preference claims no fact: it is
+routed without verification, and the report says so.
 
 - Verification is `/agent-kit:ai-review` Stage 2
   (`<base>/../ai-review/references/verification-and-fixes.md`,
   "Stage 2"): `agent-kit:code-reviewer` tries to refute each item
-  against source, under an explicit stance, and returns `CONFIRMED`,
-  `PLAUSIBLE`, `REFUTED` or `TRACKED <what holds it>`. Dispatch one
-  verifier, with the stance the items' risk earns (that file's
+  against source, under an explicit stance, with that file's verdicts.
+  Dispatch one verifier, with the stance the items' risk earns (that file's
   `standard` mapping); a second stance only on the operator's answer, as
   ai-review's ceiling ask sets out. State the dispatch count (verifiers,
   scouts, fixes) before dispatching. Each prompt carries the artifact paths, a
@@ -101,8 +102,6 @@ report says so.
   `agent-kit:scout` on ai-review's Stage 1b terms: the scout's "Hard
   constraints" and the steering loop's `git status` check before and
   after.
-- Read the evidence a refutation rests on before dropping the item it
-  kills.
 
 ## Stage 2 — Recommend, then wait
 
@@ -113,7 +112,9 @@ N. [source, author] claim → verdict → recommendation; forge action
 ```
 
 Under `/agent-kit:next` each item is numbered with its PR (`<PR>.<n>`).
-The item line marks an author without write access to the repository.
+The item line marks an author without write access to the repository
+(GitHub's `authorAssociation`; where the forge does not say, the line
+says unknown).
 
 Each item gets one recommendation, routed as `agent-kit:review-triage`,
 "Triaging findings", sets out and measured as its "Measure the fix, not
@@ -123,7 +124,8 @@ dropped"), **document** where that section owes a record, or **ask**,
 naming the decision and why it is not the run's, which stays pending.
 
 The forge action is what the item's source needs once the item is
-routed: a reply, a thread to resolve, or nothing. A reply is drafted in
+routed: a reply, a thread to resolve, an edit to the PR description (rebuilt as
+SKILL.md's forge-write rule sets out), or nothing. A reply is drafted in
 full, with a `<fix commit>` placeholder filled in when posted; a change
 of substance after the re-read against the pushed diff goes back to the
 operator.
@@ -145,11 +147,13 @@ destination").
   in its item line and its commit message.
 - Commit on the PR's head branch. Before the push, `git rev-list
   <pre-fix>..HEAD` lists only this run's fix commits, else stop and ask.
-  Push once, after the last commit, without force, behind the push gate
-  `agent-kit:push-gate` sets out. A rejected push stops and is reported.
+  Push once, after the last commit, without force, as
+  `git push <remote> HEAD:refs/heads/<head>` (the branch has no
+  upstream), behind the push gate `agent-kit:push-gate` sets out. A
+  rejected push stops and is reported.
 - Then make the approved forge writes, exactly as approved: replies,
   each re-read against the pushed diff and citing its fix commit,
-  resolved threads, filed issues.
+  resolved threads, description edits, filed issues.
 
 ## Stage 4 — Report, then the review recommendation
 

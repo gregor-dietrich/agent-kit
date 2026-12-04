@@ -26,10 +26,15 @@ confirms before the push.
   `tea api repos/<owner>/<repo>/pulls/<N>` differ, measured on a
   same-repository PR only), stop before fetching anything and say why:
   the push target is another repository, and the gates would run that
-  repository's code as the operator. Where `<head>` holds anything
-  outside `[A-Za-z0-9._/-]` or starts with `-`, stop and ask: it is
-  pasted into shell commands. A branch name gives its open PR's base
-  where it has one, else the default branch, and the report says which.
+  repository's code as the operator. Where `<head>` or `<base-branch>`
+  holds anything outside `[A-Za-z0-9._/-]` or starts with `-`, stop and
+  ask: both are pasted into shell commands. A branch name gives its open
+  PR's base where it has one, else the default branch, and the report
+  says which.
+  Where it has one, read that PR's head commit and cross-repository field
+  as for a PR number; with no open PR, the comparison of `<lease>` with
+  the head commit in **Record the lease** is skipped, and the report says
+  so.
 - **A clean start.** The tree is clean
   (`git status --porcelain --untracked-files=all` prints nothing) and no
   rebase, merge or cherry-pick is in progress; otherwise stop and ask.
@@ -73,6 +78,7 @@ right operation:
 
 - the local branch was ahead of `<lease>` or diverged from it
   (Stage 0);
+- `<head>` is the default branch or a protected one;
 - `git rev-list --merges <base-tip>..HEAD` lists merge commits,
   which a plain rebase flattens;
 - the branch carries commits another branch already landed, such as a
@@ -84,12 +90,15 @@ right operation:
   onto `main`, the PR targets another branch);
 - the branch holds commits by an author other than the operator, whose
   copies of them the force push makes stale;
-- open PRs have `<head>` as their base (a stack on this branch): the
-  rebase leaves them on its old commits, so the report names each, with
-  `<lease>` as its `git rebase --onto` point.
+- open PRs have `<head>` as their base (a stack on this branch; read
+  them with `gh pr list --base <head> --state open`, with `tea` the open
+  PRs whose `base` is `<head>`): the rebase leaves them on its old
+  commits, so the report names each, with `<lease>` as its
+  `<parent-tip>` in the command above.
 
 Before the rebase, say what the push costs beyond the branch: where
-the PR carries approvals, the forge may dismiss them as stale.
+the PR carries approvals, the forge may dismiss them as stale, and the
+rebase rewrites commits, so their signatures are dropped or re-made.
 
 ## Stage 2 — Rebase and resolve
 
@@ -116,7 +125,7 @@ the PR carries approvals, the forge may dismiss them as stale.
 - A conflict whose resolution is a design choice (both sides changed the
   same behaviour in ways that cannot both hold) stops the mode and goes
   to the operator with both sides. `git rebase --abort` returns the
-  branch to where that rebase started (not `<lease>`), where the
+  branch to where that rebase started, where the
   operator says so.
 
 ## Stage 3 — Verify the rebase
@@ -137,13 +146,15 @@ the PR carries approvals, the forge may dismiss them as stale.
   the push gate below. Find its cause as `agent-kit:debugging` sets out.
   A mechanical fix, such as following the base's rename, goes into the
   commit that broke: a `git commit --fixup=<commit>`, folded with
-  `git rebase --autosquash <base-tip>`, which folds it without `-i`
-  from git 2.44 on (its release notes; measured on 2.47): on an older
-  git, ask instead of folding. After any fold,
-  `git log --format=%s <base-tip>..HEAD` holds no subject starting
-  `fixup!`, else stop. Anything more is asked about. A fold rewrites that commit
-  and every one after it, so it sends the run back to this stage and
-  Stage 4 before the push.
+  `git rebase --autosquash <base-tip>` (adding `--rebase-merges` where
+  Stage 2 used it), which folds it without `-i` from git 2.44 on (its
+  release notes; measured on 2.47): on an older git, ask instead of
+  folding. Where the commit that broke is one a `.git-blame-ignore-revs`
+  entry lists, ask instead of folding into it. A fix more than mechanical
+  is asked about. After any fold, `git log --format=%s <base-tip>..HEAD`
+  holds no subject starting `fixup!`, else stop. A fold rewrites that
+  commit and every one after it, so it sends the run back to this stage
+  and Stage 4 before the push.
 
 ## Stage 4 — `.git-blame-ignore-revs`
 
@@ -213,6 +224,7 @@ side meant, the resolution, any side taken whole and why), the
 range-diff verdict, the blame-ignore entries replaced, the push gate's
 report (`agent-kit:push-gate`, "The report") and the push. After the
 push, everything the stages above send to the report (the base a branch
-name resolved to, the entries that stay, the stacked PRs), the proposals
-still pending last, then the cost report (SKILL.md, "Dispatch policy").
+name resolved to, the entries that stay, the stacked PRs), the cost
+report (SKILL.md, "Dispatch policy"), then the proposals still pending
+last.
 Nothing in it suggests a review bot's re-run.
