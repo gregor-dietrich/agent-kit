@@ -148,9 +148,10 @@ Discover candidates, in this order, and stop at the first source that
 yields any:
 
 1. open PRs that are conflicted or hold unresolved review threads, read
-   as "Open PRs" above sets out, and the tracker (open milestones, then
-   open issues outside one, and leftover plans in `.plans/`), read
-   together and offered together;
+   as "Open PRs" above sets out, drafts, bot PRs and other authors' PRs
+   included (the operator picks among them), and the tracker (open
+   milestones, then open issues outside one, and leftover plans in
+   `.plans/`), read together and offered together;
 2. the repository's docs: a roadmap, TODO or open-questions section in
    `README.md`, `docs/`, or similar Markdown files.
 
