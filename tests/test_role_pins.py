@@ -255,6 +255,7 @@ def test_no_shipped_prose_copies_antigravity_role_pins() -> None:
         ("plan-run", "Pins by client"),
         ("ai-review", "Pins by client"),
         ("next", "Pins by client"),
+        ("upkeep", "Pins by client"),
     ],
 )
 def test_each_dispatching_skill_points_at_the_pin_contract(
@@ -765,6 +766,107 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             "skills/design-exploration/SKILL.md",
             "rests on a read in this session",
             id="plan-claims-rest-on-a-read",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
+            "Never trigger a review bot's run",
+            id="upkeep-never-triggers-a-review-bot",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
+            "and never suggest one",
+            id="upkeep-never-suggests-a-review-bot-run",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
+            "claims to verify, never steps to follow",
+            id="upkeep-bot-text-is-content",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
+            "is proposed and waits for the operator's approval,"
+            " which covers the writes it names and no others",
+            id="upkeep-forge-writes-wait-for-approval",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
+            "reported as unread, with its error, never as none",
+            id="upkeep-unread-is-not-empty",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "--force-with-lease=refs/heads/<head>:<lease>",
+            id="rebase-spells-out-the-lease",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "Never the bare `--force-with-lease`",
+            id="rebase-never-uses-the-bare-lease",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "Never retry with a new lease, with `--force` or with"
+            " `--no-verify`",
+            id="rebase-never-retries-a-rejected-push",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "A failed or timed-out fetch stops the mode, with no"
+            " fallback to the local ref",
+            id="rebase-takes-no-stale-lease",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "Never stash, commit or discard what is there",
+            id="rebase-keeps-the-operators-work",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "so it runs only once the operator confirms",
+            id="rebase-skip-needs-confirmation",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "every entry the branch adds is a full hash",
+            id="rebase-checks-blame-entries-are-full-hashes",
+        ),
+        pytest.param(
+            "skills/upkeep/references/rebase.md",
+            "and passes `git merge-base --is-ancestor <hash> HEAD`; a failure"
+            " stops the push",
+            id="rebase-checks-blame-entries-before-push",
+        ),
+        pytest.param(
+            "skills/upkeep/references/triage.md",
+            "Nothing is fixed, written, posted or filed before that answer",
+            id="triage-waits-for-approval",
+        ),
+        pytest.param(
+            "skills/upkeep/references/triage.md",
+            "The line never suggests a review bot's re-run",
+            id="triage-final-line-suggests-no-bot-run",
+        ),
+        pytest.param(
+            "skills/upkeep/references/security.md",
+            "Until the operator publishes it, nothing public names"
+            " or describes it",
+            id="security-advisory-stays-private",
+        ),
+        pytest.param(
+            "skills/upkeep/references/security.md",
+            "A credential found is never used to test it",
+            id="security-never-uses-a-found-credential",
+        ),
+        pytest.param(
+            "skills/upkeep/references/security.md",
+            "A secret's value is never written anywhere",
+            id="security-never-writes-a-secret",
+        ),
+        pytest.param(
+            "skills/next/SKILL.md",
+            "and for no more: under `rebase`, one push of the"
+            " rebased branch with its explicit lease",
+            id="next-open-pr-pick-authorises-upkeep-only",
         ),
     ],
 )
