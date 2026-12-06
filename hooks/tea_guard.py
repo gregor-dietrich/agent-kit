@@ -30,8 +30,12 @@ tea ...``); ``eval``; a shell function's body; a command word, group or
 subcommand built from a variable (``tea "$g" 5 ...``); brace expansion; a
 quoted redirect operator passed as an argument of its own; a command that
 does not tokenize at all; and text piped into a comment that also has a
-body argument. ``tea issues create|edit`` is outside both rules; commit
-messages are the commit guard's (commit_guard.py).
+body argument; and ``tea api`` calls, which are not read, so a request
+body sent to an issue or comment endpoint passes unchecked (a closing
+keyword in it is not caught; no shipped skill sends one, and the ``ci``
+mode's ``tea api -X POST`` reruns carry no body). ``tea issues
+create|edit`` is outside both rules; commit messages are the commit
+guard's (commit_guard.py).
 
 Behavior is pinned by tests/hooks/test_tea_guard.py and, for the text
 forms it shares with the commit guard, tests/hooks/test_text_forms.py — a

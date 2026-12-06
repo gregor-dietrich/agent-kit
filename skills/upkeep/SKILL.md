@@ -1,6 +1,6 @@
 ---
 name: upkeep
-description: "Upkeep of open work, in four modes. rebase: a PR conflicted with its base is fetched, rebased, its conflicts resolved and verified, its .git-blame-ignore-revs entries updated, and force-pushed with an explicit lease. ci: failing CI checks and workflow runs on a PR on GitHub or Gitea are gathered, root-caused per agent-kit:debugging, given a recommended destination each including approved reruns, applied once approved, and closed with an /agent-kit:ai-review recommendation. triage: a PR's open findings (review threads (a bot's, such as CodeRabbit's, or a person's), review bodies, comments, pending proposals) are verified adversarially, given a recommended destination each, applied once the operator approves, and closed with a recommendation on an /agent-kit:ai-review self-review and its session. security: the same for a GitHub repository's security advisories and Dependabot, code scanning and secret scanning alerts. Never asks for or suggests a review bot's run. Use when asked to rebase a conflicted PR, to triage a PR's failing CI, to triage a PR's open findings, or to triage a repository's security alerts."
+description: "Upkeep of open work, in four modes. rebase: a PR conflicted with its base is fetched, rebased, its conflicts resolved and verified, its .git-blame-ignore-revs entries updated, and force-pushed with an explicit lease. ci: failing CI checks and workflow runs on a PR on GitHub or Gitea are gathered, root-caused per agent-kit:debugging, given a recommended destination each including a rerun, applied once approved, and closed with an /agent-kit:ai-review recommendation. triage: a PR's open findings (review threads (a bot's, such as CodeRabbit's, or a person's), review bodies, comments, pending proposals) are verified adversarially, given a recommended destination each, applied once the operator approves, and closed with a recommendation on an /agent-kit:ai-review self-review and its session. security: the same for a GitHub repository's security advisories and Dependabot, code scanning and secret scanning alerts. Never asks for or suggests a review bot's run. Use when asked to rebase a conflicted PR, to triage a PR's failing CI, to triage a PR's open findings, or to triage a repository's security alerts."
 argument-hint: "[rebase <PR# | branch> | ci [PR# | branch] | triage [PR# | branch] | security]"
 ---
 
@@ -99,19 +99,21 @@ skills for the rest.
 - **`rebase <PR# | branch>`**: read `<base>/references/rebase.md` in full
   before acting (`<base>` being this skill's base directory).
 - **`ci [PR# | branch]`**: read `<base>/references/triage.md` and
-  `<base>/references/ci.md` in full, which states what it replaces.
+  `<base>/references/ci.md` in full, which states what it replaces, and
+  `<base>/references/security.md`, "Confidentiality".
 - **`triage [PR# | branch]`**: read `<base>/references/triage.md` in
   full.
 - **`security`**: read `<base>/references/triage.md` and
   `<base>/references/security.md` in full, which states what it
   replaces. GitHub only.
 
-`/agent-kit:next` runs these modes on the PRs it targets, `rebase` before
-`ci` and `triage` on a PR that needs them, so that CI and findings are
-checked against the rebased tree. Each mode runs there as here, and a
-question one puts to the operator stops that PR alone, except a rebase
-stopped mid-way, which holds the checkout, so the PRs after it wait
-(`/agent-kit:next`, Stage 2).
+`/agent-kit:next` runs these modes on the PRs it targets, in the order
+`rebase`, `ci`, `triage` on a PR that needs them: `rebase` runs first so
+that findings are checked against the rebased tree and CI is read for the
+rebased head (usually still waiting right after the push). Each mode runs
+there as here, and a question one puts to the operator stops that PR
+alone, except a rebase stopped mid-way, which holds the checkout, so the
+PRs after it wait (`/agent-kit:next`, Stage 2).
 
 ## Reliability
 

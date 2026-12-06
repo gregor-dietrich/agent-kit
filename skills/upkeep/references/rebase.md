@@ -91,8 +91,9 @@ right operation:
 - the branch holds commits by an author other than the operator, whose
   copies of them the force push makes stale;
 - open PRs have `<head>` as their base (a stack on this branch; read
-  them with `gh pr list --base <head> --state open`, with `tea` the open
-  PRs whose `base` is `<head>`): the rebase leaves them on its old
+  them with `gh pr list --base <head> --state open --limit 1000`, a list
+  that returns exactly its limit being read as truncated; with `tea` the
+  open PRs whose `base` is `<head>`): the rebase leaves them on its old
   commits, so the report names each, with `<lease>` as its
   `<parent-tip>` in the command above.
 

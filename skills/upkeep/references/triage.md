@@ -8,7 +8,7 @@ these stages with what `<base>/references/ci.md` and
 
 ## Stage 0 — Gather (main loop)
 
-Under `triage`, target and checkout first. `triage <branch>` takes that
+Under `triage` and `ci`, target and checkout first. `triage <branch>` takes that
 branch's open PR (none: ask). Resolve, check out and record as
 `<base>/references/rebase.md`, Stage 0, sets out in its **Target.**
 (cross-repository stop and branch-name check included), **A clean
@@ -20,13 +20,15 @@ from `mergeable` in `gh pr view <N> --json mergeable` or in
 read it again after a short wait, and report it as unknown where it
 stays). A PR its base conflicts with: say so, and ask whether to run
 `rebase` first; where the operator says to, Stage 0 starts over after
-rebase's push, so that `<pre-fix>` is the rebased head. Under `triage`,
-also check CI status on `<pre-fix>` using `<base>/references/ci.md`'s
-status read (GitHub `statusCheckRollup` or commit checks; Gitea
-`commits/<pre-fix>/status`): if checks are failing, say so and ask
-whether to run `ci` as well (or first) rather than silently fixing CI
-inside `triage`; if checks are still pending, note that in the report.
-Then take
+rebase's push, so that `<pre-fix>` is the rebased head. Under `triage`
+only, also read CI status on `<pre-fix>` as `<base>/references/ci.md`,
+"Sources", sets out: if checks are failing, say so and ask whether to run
+`ci` first rather than silently fixing CI inside `triage`; where the
+operator says to, Stage 0 starts over after `ci` ends (after its push, if
+it pushed), so that `<pre-fix>` is its last head. Where `ci` already ran
+on this `<pre-fix>` in this run (as under `/agent-kit:next`), do not ask
+again: note the CI state and cite `ci`'s report. If checks are still
+waiting (queued or running), note that in the report. Then take
 `<merge-base>` and run `agent-kit:delegation`'s "The policy" listings
 before the first verifier dispatch, writing the `<merge-base>` copies of
 the instruction files the branch changes as `/agent-kit:ai-review`
@@ -107,8 +109,14 @@ routed without verification, and the report says so.
   fail, does the tool take that flag) is run first
   (`agent-kit:review-triage`, "Asking has a cost too"), by an
   `agent-kit:scout` on ai-review's Stage 1b terms: the scout's "Hard
-  constraints" and the steering loop's `git status` check before and
-  after.
+  constraints" and the steering loop's `git status --porcelain
+  --ignored=matching` check before and after. Before anything from the PR
+  head runs (a gate, a test, a probe or a reproduction), by the loop or a
+  scout, check who wrote it: if any commit in `<merge-base>..<pre-fix>`
+  has an author email other than the operator's `git config user.email`,
+  or the PR comes from a bot account (GitHub: `gh pr view <N> --json
+  author` reports `is_bot`), ask the operator first, and until the answer
+  diagnose from logs and source reads only.
 
 ## Stage 2 — Recommend, then wait
 
