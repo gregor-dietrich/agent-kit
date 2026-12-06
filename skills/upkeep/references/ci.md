@@ -211,11 +211,15 @@ before dispatching.
   environment gaps explicitly when reproduction is unavailable (such as a
   macOS-only runner or a different runtime or wheel set).
 - Before anything from the PR head runs (a gate, a test, a probe or a
-  reproduction), by the loop or a scout, check who wrote it: if any commit
-  in `<merge-base>..<pre-fix>` has an author email other than the operator's
-  `git config user.email`, or the PR comes from a bot account (GitHub: `gh
-  pr view <N> --json author` reports `is_bot`), ask the operator first, and
-  until the answer diagnose from logs and source reads only.
+  reproduction), by the loop or a scout, check who wrote it: if the PR's author
+  is not the account the forge CLI is logged in as (GitHub: `gh pr view <N>
+  --json author`, its `login`, against `gh api user`; Gitea: the `user` of `tea
+  pr <N> --comments -o json` against `tea api user`, its `login`; both measured,
+  gh 2.46.0 and tea 0.16.0), or is a bot account (GitHub: `is_bot`), or any
+  commit in `<merge-base>..<pre-fix>` has an author email other than the
+  operator's `git config user.email`, ask the operator first, and until the
+  answer diagnose from logs and source reads only. A commit's author email is
+  self-asserted, so it never clears a PR on its own.
 
 Classify each failure into one of:
 
