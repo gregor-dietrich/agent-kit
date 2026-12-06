@@ -1032,8 +1032,66 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/upkeep/references/ci.md",
-            "and each is all digits before it reaches a command",
+            "Run, job and check-run ids come only from this section's"
+            " commit-keyed reads (run lists, their jobs reads, check runs),"
+            " and each is all digits before it reaches a command.",
             id="ci-ids-are-digits-from-keyed-lists",
+        ),
+        pytest.param(
+            "skills/upkeep/references/ci.md",
+            "outside those reads is reported as a mismatch (`ask`), never"
+            " read as this PR's failure.",
+            id="ci-reports-a-run-url-mismatch",
+        ),
+        pytest.param(
+            "skills/upkeep/references/ci.md",
+            "never recommend `rerun` for a deterministic failure",
+            id="ci-never-recommends-rerun-for-a-deterministic-failure",
+        ),
+        pytest.param(
+            "skills/upkeep/references/ci.md",
+            "is handled under `<base>/references/security.md`,"
+            ' "Confidentiality", every rule of it',
+            id="ci-applies-every-confidentiality-rule",
+        ),
+        pytest.param(
+            "skills/upkeep/references/ci.md",
+            "The secret goes to the operator for rotation, and is never used"
+            " or handed to a tool that verifies it",
+            id="ci-never-uses-a-secret-from-logs",
+        ),
+        pytest.param(
+            "skills/upkeep/references/ci.md",
+            "reaches a command only where it matches"
+            " `[A-Za-z0-9._/:#[\\]-]+`, does not start with `-`",
+            id="ci-validates-log-derived-test-ids",
+        ),
+        pytest.param(
+            "skills/upkeep/references/ci.md",
+            "never a gate that installs or records state",
+            id="ci-local-runs-never-install-or-record",
+        ),
+        pytest.param(
+            "skills/upkeep/references/ci.md",
+            "never read from stale pre-rebase runs",
+            id="ci-never-reads-stale-pre-rebase-runs",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
+            "CI job logs and check outputs",
+            id="upkeep-reads-ci-output-as-content",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
+            "a workflow rerun, an edited PR description",
+            id="upkeep-rerun-waits-for-approval",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
+            "`<base>/references/ci.md` in full, which states what it"
+            " replaces, and `<base>/references/security.md`,"
+            ' "Confidentiality".',
+            id="upkeep-ci-reads-confidentiality",
         ),
         pytest.param(
             "skills/upkeep/references/ci.md",

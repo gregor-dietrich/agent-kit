@@ -29,8 +29,8 @@ to disagree with the shell. Not seen: a ``tea`` call inside an inner shell
 tea ...``); ``eval``; a shell function's body; a command word, group or
 subcommand built from a variable (``tea "$g" 5 ...``); brace expansion; a
 quoted redirect operator passed as an argument of its own; a command that
-does not tokenize at all; and text piped into a comment that also has a
-body argument; and ``tea api`` calls, which are not read, so a request
+does not tokenize at all; text piped into a comment that also has a body
+argument; and ``tea api`` calls, which are not read, so a request
 body sent to an issue or comment endpoint passes unchecked (a closing
 keyword in it is not caught; no shipped skill sends one, and the ``ci``
 mode's ``tea api -X POST`` reruns carry no body). ``tea issues

@@ -371,7 +371,7 @@ range from the first mode's `<pre-fix>`, which Stage 3 carries.
 
 A PR that stops (a plan-run stop condition, a gate that stays red, a
 proposal or any question a stage skill puts to the operator, still
-waiting) stops alone. Once that question is answered, the PR resumes from
+unanswered) stops alone. Once that question is answered, the PR resumes from
 the step where it stopped. A plan decision the operator declines or
 defers stops that PR the same way. Independent PRs after it go on. A PR
 stacked on it stops with it.
