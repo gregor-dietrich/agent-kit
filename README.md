@@ -140,27 +140,59 @@ commits under the previous release's version, and it rejects this
 `ssh://` URL as an invalid source format (Claude Code 2.1.332).
 
 A machine that registered the marketplace without the ref tracks `main`
-and needs the ref in two places. Added to `settings.json` alone, it
-leaves the registered source and the settings entry in disagreement:
+and needs the ref in two places: the `settings.json` entry above and
+the `source` of the `agent-kit` entry in
+`~/.claude/plugins/known_marketplaces.json`. In `settings.json` alone,
+it leaves the registered source and the settings entry in disagreement:
 Claude Code ignores the marketplace, `claude plugin list` reports
 agent-kit as failed to load, and no guard runs, with nothing inside a
 session saying so (the install check included: it cannot run either).
-Add the same `"ref": "release"` to the `source` of the `agent-kit`
-entry in `~/.claude/plugins/known_marketplaces.json` and run `claude
-plugin marketplace update agent-kit`. On Claude Code 2.1.336 that
-update keeps the existing clone on `main`: it is a single-branch clone,
-and the update pulls it without reading the new ref. Rename the clone,
-that entry's `installLocation`, aside and run the update again, which
-clones `release` afresh. Then check that `claude plugin list` shows
-the plugin enabled and that `git -C <installLocation> branch
---show-current` prints `release`: the plugin's version alone cannot
-tell, since `main` carries the last release's. Delete the renamed
-copy once both hold, or move it back if the update fails (the forge
-is reachable only on its own network). The two-place edit was
-measured on Claude Code 2.1.332 and the re-clone on 2.1.336; whether a
-new session repairs the disagreement by itself was not. The install
-check reports a source with no ref in either place, which still
-loads, and a clone left on another branch than its ref.
+Nor does `claude plugin marketplace update agent-kit` move the existing
+clone to the new ref (Claude Code 2.1.336): it is a single-branch clone,
+and the update pulls it without reading the ref. So the snippet below,
+safe to rerun, writes both refs before any `claude plugin` command,
+renames a clone that is not on `release` aside, and lets the update
+clone `release` afresh at the clone's path, its `installLocation`. It
+deletes the renamed copy once the new clone is on `release`, and moves
+it back otherwise (the forge is reachable only on its own network):
+
+```sh
+loc=$(python3 - <<'EOF'
+import json
+from pathlib import Path
+
+settings = Path.home() / ".claude/settings.json"
+known = Path.home() / ".claude/plugins/known_marketplaces.json"
+data = {p: json.loads(p.read_text(encoding="utf-8")) for p in (settings, known)}
+entries = (data[settings]["extraKnownMarketplaces"]["agent-kit"],
+           data[known]["agent-kit"])
+for entry in entries:
+    entry["source"]["ref"] = "release"
+for path, value in data.items():
+    text = json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+    path.write_text(text, encoding="utf-8")
+print(data[known]["agent-kit"]["installLocation"])
+EOF
+) &&
+if [ "$(git -C "$loc" branch --show-current)" != release ]; then
+  mv "$loc" "$loc.main" &&
+    if claude plugin marketplace update agent-kit &&
+      [ "$(git -C "$loc" branch --show-current)" = release ]; then
+      rm -rf "$loc.main"
+    else
+      rm -rf "$loc" && mv "$loc.main" "$loc"
+    fi
+fi
+claude plugin list
+```
+
+The list must show the plugin enabled: its version alone cannot tell
+which branch it came from, since `main` carries the last release's. The
+two-place edit was measured on Claude Code 2.1.332, the re-clone on
+2.1.336 and this snippet on 2.1.337; whether a new session repairs the
+disagreement by itself was not. The install check reports a source with
+no ref in either place, which still loads, and a clone left on another
+branch than its ref.
 
 Codex reads the same marketplace file and `hooks/hooks.json`; pin it to
 `release`:
