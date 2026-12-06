@@ -1,9 +1,10 @@
-# Modes `triage` and `security`
+# Modes `triage`, `ci` and `security`
 
-Both modes gather what is open, verify it, recommend a destination for
-each item, wait for the operator, apply what was approved, and end with
-a review recommendation. `security` runs these stages with what
-`<base>/references/security.md` replaces.
+These modes gather what is open, verify or root-cause it, recommend a
+destination for each item, wait for the operator, apply what was
+approved, and end with a review recommendation. `ci` and `security` run
+these stages with what `<base>/references/ci.md` and
+`<base>/references/security.md` replace.
 
 ## Stage 0 — Gather (main loop)
 
@@ -19,7 +20,13 @@ from `mergeable` in `gh pr view <N> --json mergeable` or in
 read it again after a short wait, and report it as unknown where it
 stays). A PR its base conflicts with: say so, and ask whether to run
 `rebase` first; where the operator says to, Stage 0 starts over after
-rebase's push, so that `<pre-fix>` is the rebased head. Then take
+rebase's push, so that `<pre-fix>` is the rebased head. Under `triage`,
+also check CI status on `<pre-fix>` using `<base>/references/ci.md`'s
+status read (GitHub `statusCheckRollup` or commit checks; Gitea
+`commits/<pre-fix>/status`): if checks are failing, say so and ask
+whether to run `ci` as well (or first) rather than silently fixing CI
+inside `triage`; if checks are still pending, note that in the report.
+Then take
 `<merge-base>` and run `agent-kit:delegation`'s "The policy" listings
 before the first verifier dispatch, writing the `<merge-base>` copies of
 the instruction files the branch changes as `/agent-kit:ai-review`
