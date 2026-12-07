@@ -16,4 +16,5 @@ apply whenever you dispatch subagents (read it first):
   steering loop; a non-trivial one goes to a pinned writing agent.
 - A session that dispatched agents ends with a cost report: per dispatch
   the agent type, client, model and effort run and tokens, plus totals.
-  Mark tokens unavailable when none were reported; never estimate.
+  Take tokens from the record the skill names, else unavailable; never
+  estimate.

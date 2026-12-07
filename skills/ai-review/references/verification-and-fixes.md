@@ -185,8 +185,8 @@ produces; this stage runs only then.
 
 A table of every dispatch made — stage, then the fields the
 `agent-kit:delegation` skill, "Cost observability", names — plus totals:
-agents spawned and tokens consumed. State explicitly when Stage 2 was
-skipped (`quick`).
+agents spawned and tokens consumed, as "Cost observability" gives them.
+State explicitly when Stage 2 was skipped (`quick`).
 
 When the run was invoked as `auto`, record the resolved mode and the
 escalators that fired (or that none did) — that line is the only durable

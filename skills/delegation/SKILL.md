@@ -290,8 +290,9 @@ fix.
 A session that dispatched agents MUST report, at the end: agents spawned
 (per dispatch: agent type, client, model and effort run, and tokens) and
 totals. "Run" is what the run's own evidence shows: the pin Claude Code
-applied, the pin verified by a Stage 1c bridge (`agy-agent.sh` or
-`codex-agent.sh`), an Antigravity subagent's `transcript.jsonl`
+applied and the model its logs show (below), the pin verified by a
+Stage 1c bridge (`agy-agent.sh` or `codex-agent.sh`), an Antigravity
+subagent's `transcript.jsonl`
 (`logAbsoluteUri` returned by `invoke_subagent`:
 `<appDataDir>/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`;
 sum `PLANNER_RESPONSE` steps' `model`, `input_tokens`,
@@ -310,6 +311,25 @@ last `token_count` event's `info.total_token_usage.total_tokens`, not
 nothing records it, report the pin requested, marked unverified. If nothing
 carries a token count, report the dispatch count and mark
 tokens unavailable — never invent figures.
+
+Under Claude Code, a dispatch's tokens come from the session's logs,
+never from the task notification: its `subagent_tokens` is the agent's
+final context, which leaves out every earlier call and every advisor
+call, so it is not reported. Once every dispatch has ended, run
+`<base>/../../scripts/claude-usage.sh` with the agent id of each
+Agent-tool dispatch (the notification's `<task-id>`) as arguments, give
+each dispatch's agent id in the per-dispatch table, and add the script's
+table to the report unchanged. It has a row per dispatch and model run
+(`own`), one per advisor call a dispatch made (`advisor`, the advisor's
+model), one per advisor model for the steering loop's own advisor calls
+this session to date (`steering`), and totals of all rows per model:
+calls, input, cache write, cache read and output. On exit 3, a dispatch
+or the `steering` rows it could not read are marked `unavailable`, with
+the reason on stderr: report those tokens unavailable, with the reason,
+and the totals as covering the rest. Any other non-zero exit leaves every
+dispatch's tokens unavailable. A dispatch still running is reported as
+running, tokens unavailable, and its id is not passed. A Stage 1c
+bridge's tokens are the ones it prints.
 
 ## Rejected alternative: a PreToolUse hook (do not re-propose)
 

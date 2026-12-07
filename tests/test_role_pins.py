@@ -210,6 +210,7 @@ def test_no_shipped_prose_copies_a_model_pin() -> None:
             _ROOT / "README.md",
             _ROOT / "AGENTS.md",
             *(_ROOT / "scripts").glob("*.sh"),
+            *(_ROOT / "scripts").glob("*.py"),
             *(_ROOT / "hooks").glob("*.json"),
             *(_ROOT / "hooks").glob("*.sh"),
             *(_ROOT / "hooks").glob("*.py"),

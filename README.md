@@ -50,6 +50,7 @@ setup that grows the way the original did.**
 | `agents/*`, `claude-agents/*` | scout, code-reviewer, software-architect, backend-developer, frontend-developer | Antigravity loads `agents/*` natively (`model:` tiers), Claude Code loads `claude-agents/*` via `.claude-plugin/plugin.json`, Codex spawns `agents/*` on `codex-model` and `codex-effort`; each reads the project's own docs before acting |
 | `scripts/agy-agent.sh` | Pinned Antigravity dispatch for ai-review Stage 1c; rejects a run that called any tool but `read_file` | Opt-in per user via `~/.config/agent-kit/agy-bridge`; needs `agy` 1.5.18 or later |
 | `scripts/codex-agent.sh` | Pinned Codex dispatch for ai-review Stage 1c | Opt-in per user via `~/.config/agent-kit/codex-bridge`; needs codex-cli 0.160.0 or later |
+| `scripts/claude-usage.sh` | Sums the token usage of Claude Code dispatches from the session's logs for the delegation skill's cost report: per dispatch and model, each advisor call as a row of its own, the steering loop's advisor calls per model, and totals; refuses a log or row it cannot read rather than guess | Claude Code only; reads Claude Code internals as of 2.1.337: a moved log or a row shape it does not know makes it refuse; needs Python 3.10 or later |
 
 ### The one that matters most
 
@@ -311,7 +312,8 @@ before `1.0.0` promise nothing.
 A **major** release is one in which something you or a project wrote,
 or a name you type, stops working, or a protection is taken away:
 
-- the hooks' Python floor rises above 3.10;
+- the Python floor of the hooks or `scripts/claude-usage.sh` rises above
+  3.10;
 - a supported client (Claude Code, Codex, Antigravity) is dropped;
 - a skill, a role, or an argument a skill's `argument-hint` lists is
   removed or renamed;
@@ -355,9 +357,9 @@ or major release names each call newly denied, each thing that stops
 working and each step the update needs.
 
 Outside the promise, and free to change in any release:
-`hooks/hook_lib.py`, the bridge scripts' arguments and exit statuses
-and the names of the role frontmatter keys they read (only this kit's
-own skills call them), section headings inside skills, the `.plans/`
+`hooks/hook_lib.py`, the scripts' arguments, output and exit statuses
+and the names of the role frontmatter keys the bridges read (only this
+kit's own skills call them), section headings inside skills, the `.plans/`
 working files, and the client versions this README gives as measured:
 they say where behaviour was measured and are not minimums. (A bridge's
 CLI floor is a minimum, and raising it is minor, as above.) A move of

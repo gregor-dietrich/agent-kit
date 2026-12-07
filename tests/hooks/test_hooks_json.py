@@ -1,14 +1,15 @@
 """Registration pins for hooks/hooks.json (Claude/Codex) and hooks.json (Agy).
 
 A hook that is registered but cannot start fails open exactly like one
-that crashes, so the wiring is pinned as carefully as the guards.
+that crashes, so the wiring is pinned as carefully as the guards. The
+``python3_dir`` fixture these floor tests use is shared with
+``tests/scripts`` and lives in ``tests/conftest.py``.
 """
 
 import json
 import os
 import re
 import subprocess
-import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -245,82 +246,6 @@ def test_the_registered_command_ignores_a_hostile_python_environment(
     _run_guard(matcher, command, tmp_path, prefix, env)
 
 
-@pytest.fixture(scope="session")
-def python3_dir(
-    pytestconfig: pytest.Config, tmp_path_factory: pytest.TempPathFactory
-) -> Callable[[str], Path]:
-    """A directory whose ``python3`` is CPython *version*, fetched by uv.
-
-    Fetched into ``.test-python/`` under the repository (a temporary
-    directory when the pytest cache plugin is disabled), with HOME, the XDG
-    directories and uv's own pointed there as well, so the real global
-    install is never touched and a warm directory skips the download. Not
-    the pytest cache: devkit's test.sh passes ``--cache-clear``, which would
-    wipe it and fetch both CPythons on every ``make test``.
-    """
-    if getattr(pytestconfig, "cache", None):
-        root = _ROOT / ".test-python"
-        root.mkdir(exist_ok=True)
-    else:
-        root = tmp_path_factory.mktemp("python3")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("UV_")}
-    env |= {
-        key: str(root / key.lower())
-        for key in (
-            "XDG_CACHE_HOME",
-            "XDG_CONFIG_HOME",
-            "XDG_DATA_HOME",
-            "XDG_BIN_HOME",
-            "UV_CACHE_DIR",
-            "UV_PYTHON_INSTALL_DIR",
-        )
-    }
-    env["HOME"] = str(root)
-    uv = Path(sys.executable).with_name("uv")
-
-    def run_uv(*args: str) -> str:
-        result = subprocess.run(
-            [str(uv), *args],
-            cwd=root,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=300,
-        )
-        assert result.returncode == 0, result.stderr
-        return result.stdout.strip()
-
-    def fetch(version: str) -> Path:
-        run_uv("python", "install", "--no-bin", version)
-        found = run_uv(
-            "python", "find", "--no-project", "--managed-python", version
-        )
-        bin_dir = root / f"bin-{version}"
-        bin_dir.mkdir(exist_ok=True)
-        # Renamed into place, so a session sharing the directory never finds
-        # python3 missing and falls through to the next one on PATH.
-        link = bin_dir / f".python3.{os.getpid()}"
-        link.unlink(missing_ok=True)
-        link.symlink_to(found)
-        link.replace(bin_dir / "python3")
-        ran = subprocess.run(
-            [
-                bin_dir / "python3",
-                "-c",
-                "import sys; print(*sys.version_info[:2], sep='.')",
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=30,
-        ).stdout.strip()
-        assert ran == version, ran
-        return bin_dir
-
-    return fetch
-
-
 @pytest.mark.parametrize("version", ["3.8", "3.9", "3.10"])
 @pytest.mark.parametrize(("event", "matcher", "command"), _GUARDS)
 def test_the_registered_command_holds_the_python_floor(
@@ -377,14 +302,16 @@ def _unknown_imports(
     )
 
 
-def test_hooks_import_only_the_floors_stdlib(
-    python3_dir: Callable[[str], Path],
+@pytest.mark.parametrize("directory", ["hooks", "scripts"])
+def test_python_files_import_only_the_floors_stdlib(
+    directory: str, python3_dir: Callable[[str], Path]
 ) -> None:
-    # The floor test probes one path per guard; an import inside a function
-    # on an unprobed path would pass it, and the venv the tests run under
-    # has third-party packages that would satisfy the import anyway. Checked
-    # against 3.10's stdlib, a function-level ``tomllib`` (3.11+) shows too.
-    result = _unknown_imports(_ROOT / "hooks", python3_dir("3.10"))
+    # The floor test probes one path per guard (and one run of the script);
+    # an import inside a function on an unprobed path would pass it, and the
+    # venv the tests run under has third-party packages that would satisfy
+    # the import anyway. Checked against 3.10's stdlib, a function-level
+    # ``tomllib`` (3.11+) shows too.
+    result = _unknown_imports(_ROOT / directory, python3_dir("3.10"))
     assert (result.returncode, result.stdout) == (0, ""), result.stdout
 
 

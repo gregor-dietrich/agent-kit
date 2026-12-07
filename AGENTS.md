@@ -17,7 +17,7 @@ that can break silently.
 | `skills/` | One `<name>/SKILL.md` per skill, shared by all three clients (keep `SKILL.md` bodies at most 24,000 bytes for Antigravity; put bulk reference docs under `references/`) |
 | `agents/` | Antigravity-native role definitions (`model:` tiers, YAML `tools:` lists — `code-reviewer`, `software-architect` and `scout` omit write tools and hold sandboxed `run_command`) plus Codex (`codex-model`, `codex-effort`, `codex-sandbox`) and Antigravity bridge (`agy-model`) pins |
 | `claude-agents/` | Claude Code role definitions (`model:`, comma `tools:`), bodies kept byte-for-byte identical to `agents/` and pinned by `tests/test_role_pins.py`; the manifest's `agents` list replaces Claude Code's default `agents/` scan, so the Antigravity files never load there (#94) |
-| `scripts/` | `agy-agent.sh` and `codex-agent.sh`, the opt-in cross-family bridges ai-review Stage 1c fires |
+| `scripts/` | `agy-agent.sh` and `codex-agent.sh`, the opt-in cross-family bridges ai-review Stage 1c fires, and `claude-usage.sh` with its `claude_usage.py`, which the delegation skill's cost report fires under Claude Code |
 | `tests/` | pytest suite; every hook, and every script a skill fires, is pinned here, as is the tagging snippet in `README.md`, "Releasing" |
 | `allowed_signers` | The release key's public half: the tagging snippet in `README.md`, "Releasing", pushes only a tag signed by the key this file names |
 | `devkitw`, `devkit.toml` | devkit's wrapper, copied verbatim from the pinned tag and never edited, and its pin |
@@ -47,6 +47,12 @@ that can break silently.
   directory, from which the hooks import `hook_lib`.)
   `tests/hooks/test_hooks_json.py` runs each such registration under a
   shadowing `PYTHONPATH`, a bad `PYTHONHOME` and a user site that exits.
+- `scripts/claude_usage.py` is stdlib-only Python under the same 3.10
+  floor, started by `scripts/claude-usage.sh` as `python3 -I`, since it
+  imports nothing beside it. Unlike a hook it fails closed: a log or a
+  row it cannot read makes that dispatch's tokens unavailable, never a
+  partial sum, and a crash exits non-zero, which the cost report reads
+  the same way.
 - Keep `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and
   `.antigravity-plugin/plugin.json` at the same `name` and `version`.
   Pull requests never change `version` or edit `CHANGELOG.md`; only a deliberate
@@ -108,12 +114,14 @@ that can break silently.
   `lint-shell`, and `make test` run it first.
 - `make test` — devkit's, after `make install`: checks `.venv`
   against `uv.lock`, then holds the statement and branch coverage of
-  `hooks/` to the Makefile's `COVERAGE_FLOOR`. `tests/conftest.py`
-  puts `.venv`'s `bin` first on PATH, so the hooks the tests start
-  run under the venv's python3, where coverage measures them; in a
-  session they run under the user's python3. The floor tests run each
-  guard once at 3.8, 3.9 and 3.10, and an import check holds every
-  `hooks/*.py` import, function-level ones included, to 3.10's stdlib.
+  `hooks/` and `scripts/*.py` to the Makefile's `COVERAGE_FLOOR`.
+  `tests/conftest.py` puts `.venv`'s `bin` first on PATH, so the hooks
+  and `claude_usage.py` the tests start run under the venv's python3,
+  where coverage measures them; in a session they run under the user's
+  python3. The floor tests run each guard once at 3.8, 3.9 and 3.10 and
+  `claude-usage.sh` once at 3.10, and an import check holds every
+  `hooks/*.py` and `scripts/*.py` import, function-level ones included,
+  to 3.10's stdlib.
   `tests/test_release_snippet.py` needs git 2.35 or later and
   ssh-keygen (OpenSSH 8.2 or later), and fails without them. Where
   `/bin/bash` is a real bash 3.2 (stock macOS), `tests/scripts` runs

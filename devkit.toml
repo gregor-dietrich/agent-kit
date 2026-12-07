@@ -6,7 +6,7 @@ version = "v0.10.0"
 commit = "527e313a3b44a3053160cd66595be3eb7ae88676"
 
 [python.duplication]
-paths = ["hooks", "tests"]
+paths = ["hooks", "scripts", "tests"]
 
 [[python.duplication.accepted]]
 files = ["hooks/commit_guard.py", "hooks/tea_guard.py"]
