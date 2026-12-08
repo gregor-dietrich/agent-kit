@@ -48,11 +48,10 @@
 # carries a tool name or tool info. The 1.5.22 run was stopped at that step,
 # so nothing after a checkpoint was measured.
 #
-# A third accepted limit, whatever the version: the step check knows only
-# the shapes it was measured on, so a tool call that `agy` reports in a shape
-# the check reads as a plain step would pass it. `agy` updates often, and a
-# version newer than MEASURED_VERSION runs without a notice; where its run
-# exits 3, the error names both versions.
+# A third accepted limit, whatever the version: the check refuses what it does
+# not know, but a tool call that `agy` reports in a shape it accepts would pass
+# it: as a plain step, in a `read_file` step's other fields, or in any field
+# of an event that the check does not read.
 #
 # Before dispatching, this wrapper scans the target repository for repo-local
 # executable Antigravity configs under `.agents`, `.agent`, `_agents`, `_agent`
@@ -71,7 +70,8 @@
 # The stream-json `init`, `step_update`, `result` and `usage` shapes parsed
 # below were measured on the Antigravity CLI version named by MEASURED_VERSION
 # below (the `checkpoint` step only on 1.5.22, in a run cut short at it);
-# MIN_VERSION is the floor.
+# MIN_VERSION is the floor. A newer `agy` runs, and a run of it that does not
+# verify names both versions before its advice.
 #
 # Usage:
 #   agy-agent.sh <role> <prompt-file> [<transcript-file>]
@@ -245,9 +245,9 @@ command -v python3 > /dev/null 2>&1 ||
 
 # A floor: 1.5.18 is the oldest version whose tool steps were measured, so the
 # step check cannot be trusted on an older agy CLI. A newer one than
-# MEASURED_VERSION runs, and only an exit 3 names it.
+# MEASURED_VERSION runs, and only a run that does not verify names it.
 INSTALLED_VERSION="$(agy --version 2> /dev/null | awk 'NF { print; exit }' || true)"
-# Anything after X.Y.Z is ignored, by the floor and the exit-3 line alike.
+# Anything after X.Y.Z is ignored, by the floor and the version line alike.
 VERSION_RE='^([0-9]+)\.([0-9]+)\.([0-9]+)([^0-9].*)?$'
 # older_than <a> <b>: true when dotted version <a> is older than <b>.
 older_than() {
@@ -605,12 +605,6 @@ fail() {
 	printf 'ERROR: %s\n' "$1" >&2
 	shift
 	[[ $# -eq 0 ]] || printf '  %s\n' "$@" >&2
-	if [[ "$status" -eq 3 ]] && older_than "$MEASURED_VERSION" "$INSTALLED_CORE"
-	then
-		printf '  agy %s is newer than %s, the newest version this bridge\n' \
-			"$INSTALLED_VERSION" "$MEASURED_VERSION" >&2
-		printf '  was measured on.\n' >&2
-	fi
 	[[ -z "$TRANSCRIPT" ]] ||
 		printf '  agy transcript: %s\n' "$TRANSCRIPT" >&2
 	if [[ -s "${STDERR_FILE:-}" ]]; then
@@ -618,6 +612,17 @@ fail() {
 		awk 'NR <= 20 { print "    " $0 }' "$STDERR_FILE" >&2
 	fi
 	exit "$status"
+}
+
+# Add to DETAILS, for a run that did not verify, a line naming both versions
+# when agy is newer than MEASURED_VERSION: there it may have written a shape
+# the check never saw. agy's own failure is not this bridge's refusal.
+add_newer_than_measured() {
+	older_than "$MEASURED_VERSION" "$INSTALLED_CORE" || return 0
+	DETAILS+=(
+		"The installed agy ($INSTALLED_VERSION) is newer than $MEASURED_VERSION,"
+		'the newest version a complete run was measured on.'
+	)
 }
 
 # The value of KEY= in the verify output; the value may itself contain `=`.
@@ -656,6 +661,7 @@ if [[ -n "$KIND" || "$WATCH_STATUS" -eq 3 || "$WATCH_STATUS" -eq 4 ]]; then
 			'it: the settings were measured to deny only writes and shell commands.'
 		)
 	fi
+	add_newer_than_measured
 	if [[ "$KIND" == init ]]; then
 		# Deterministic for the installed agy: say so.
 		DETAILS+=(
@@ -688,9 +694,12 @@ fi
 [[ "$STATUS" -eq 0 ]] || fail "$STATUS" "agy exited $STATUS."
 
 if [[ "$VERIFY_STATUS" -ne 0 ]]; then
+	DETAILS=()
+	add_newer_than_measured
+	DETAILS+=('Discard the result and re-dispatch.')
 	ERR_MSG="$(field ERR)"
 	fail 3 "${ERR_MSG:-the run did not verify against $ROLE_FILE}" \
-		'Discard the result and re-dispatch.'
+		"${DETAILS[@]}"
 fi
 
 printf 'Pin and read-only steps verified from the stream-json events.\n' >&2

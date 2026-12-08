@@ -166,6 +166,13 @@ def _stream(
     return "\n".join(lines) + ("\n" if lines else "")
 
 
+def _newer_than_measured(version: str) -> str:
+    return (
+        f"  The installed agy ({version}) is newer than 1.5.18,\n"
+        "  the newest version a complete run was measured on.\n"
+    )
+
+
 def _role(agy_model: str | None = _MODEL, body: str = "Body.\n") -> str:
     lines = ["---", "name: x", "model: inherit"]
     if agy_model is not None:
@@ -641,7 +648,7 @@ def test_missing_result_event_exits_3(bridge: Bridge) -> None:
     assert res.stdout == ""
     assert "no result event" in res.stderr
     assert _REDISPATCH in res.stderr
-    # The fake agy reports the measured version: no version line.
+    # The fake agy reports MEASURED_VERSION: no version line.
     assert "newer than" not in res.stderr
 
 
@@ -1409,13 +1416,6 @@ def test_valid_init_is_not_stopped(bridge: Bridge, blank_line: bool) -> None:
     assert _WATCHER_FAILED not in res.stderr
 
 
-def _newer_than_measured(version: str) -> str:
-    return (
-        f"  agy {version} is newer than 1.5.18, the newest version this"
-        " bridge\n  was measured on.\n"
-    )
-
-
 @pytest.mark.parametrize("version", ["1.5.18", "1.5.19", "1.6.0", "2.0.0"])
 def test_any_agy_from_the_floor_runs_without_notice(
     bridge: Bridge, version: str
@@ -1428,27 +1428,40 @@ def test_any_agy_from_the_floor_runs_without_notice(
     assert "newer than" not in res.stderr
 
 
-@pytest.mark.parametrize("version", ["1.5.19", "2.0.0-beta.1"])
-def test_newer_agy_exit_3_names_both_versions(
-    bridge: Bridge, version: str
+@pytest.mark.parametrize(
+    ("version", "stream", "advice"),
+    [
+        ("1.5.19", _stream(include_result=False), _REDISPATCH),
+        ("2.0.0-beta.1", _stream(include_result=False), _REDISPATCH),
+        ("1.6.0", _BAD_INIT, _NO_REDISPATCH),
+    ],
+    ids=["no-result", "pre-release", "bad-init"],
+)
+def test_newer_agy_unverified_run_names_both_versions(
+    bridge: Bridge, version: str, stream: str, advice: str
 ) -> None:
+    # A missing result fails the final check; a bad init is a fault with a
+    # KIND. Both name the versions before their advice.
     (bridge.fake / "version").write_text(f"{version}\n", encoding="utf-8")
-    (bridge.fake / "stdout").write_text(
-        _stream(include_result=False), encoding="utf-8"
-    )
+    (bridge.fake / "stdout").write_text(stream, encoding="utf-8")
     res = bridge.run("code-reviewer", str(bridge.prompt))
-    assert res.returncode == 3
-    assert f"  {_REDISPATCH}\n{_newer_than_measured(version)}" in res.stderr
+    assert res.returncode == 3, res.stderr
+    line = _newer_than_measured(version)
+    assert line in res.stderr
+    assert res.stderr.index(line) < res.stderr.index(advice)
 
 
-def test_newer_agy_own_failure_names_no_version(bridge: Bridge) -> None:
-    # Only an exit 3 is the bridge refusing what agy wrote; agy's own
-    # failure says nothing about the shapes the check knows.
+@pytest.mark.parametrize("agy_status", [3, 7])
+def test_newer_agy_own_failure_names_no_version(
+    bridge: Bridge, agy_status: int
+) -> None:
+    # Only a run this bridge refuses names the versions; agy's own failure,
+    # an exit 3 included, says nothing about the shapes the check knows.
     (bridge.fake / "version").write_text("1.6.0\n", encoding="utf-8")
-    (bridge.fake / "status").write_text("7\n", encoding="utf-8")
+    (bridge.fake / "status").write_text(f"{agy_status}\n", encoding="utf-8")
     res = bridge.run("code-reviewer", str(bridge.prompt))
-    assert res.returncode == 7, res.stderr
-    assert "ERROR: agy exited 7." in res.stderr
+    assert res.returncode == agy_status, res.stderr
+    assert f"ERROR: agy exited {agy_status}." in res.stderr
     assert "newer than" not in res.stderr
 
 
