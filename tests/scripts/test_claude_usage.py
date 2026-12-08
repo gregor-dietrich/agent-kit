@@ -10,6 +10,8 @@ logs, with no content, path or identifier left in them.
 
 import json
 import os
+import re
+import shutil
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -20,6 +22,9 @@ import pytest
 _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _ROOT / "scripts" / "claude-usage.sh"
 _FIXTURES = Path(__file__).parent / "fixtures"
+_SUBAGENT_FIXTURE = "claude_subagent_2.1.337.jsonl"
+_SESSION_FIXTURE = "claude_session_2.1.337.jsonl"
+_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@-]{0,99}")
 
 _USAGE_LINE = "claude-usage: usage: claude-usage.sh <agent-id>...\n"
 _KEYS = (
@@ -96,7 +101,7 @@ def _line(label: str, kind: str, model: str, *values: int) -> str:
     return f"| {label} | {kind} | {model} | {_cells(*values)} |\n"
 
 
-def _gone(label: str) -> str:
+def _unavailable(label: str) -> str:
     return f"| {label} | unavailable | - | - | - | - | - | - |\n"
 
 
@@ -170,23 +175,30 @@ class Config:
         self,
         *ids: str,
         env: dict[str, str | None] | None = None,
-        cwd: Path | None = None,
         python: Path | None = None,
+        script: Path = _SCRIPT,
+        bare: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         """The wrapper under bash; *env* values of None are unset.
 
-        *python* is a directory whose ``python3`` goes first on PATH.
+        *python* is a directory whose ``python3`` goes first on PATH;
+        *script* is the wrapper to run; *bare* leaves the ambient
+        ``COVERAGE_*`` and ``PYTHON*`` variables out of the environment.
         """
         full: dict[str, str | None] = {
-            **os.environ,
+            **{
+                k: v
+                for k, v in os.environ.items()
+                if not (bare and k.startswith(("COVERAGE_", "PYTHON")))
+            },
             "CLAUDE_CONFIG_DIR": str(self.root),
             **(env or {}),
         }
         if python is not None:
             full["PATH"] = f"{python}{os.pathsep}{os.environ['PATH']}"
         return subprocess.run(
-            ["bash", str(_SCRIPT), *ids],
-            cwd=cwd or self.root,
+            ["bash", str(script), *ids],
+            cwd=self.root,
             env={k: v for k, v in full.items() if v is not None},
             capture_output=True,
             text=True,
@@ -451,6 +463,16 @@ _REFUSALS: list[tuple[str, object]] = [
         ),
     ),
     ("synthetic row with usage", _row("syn", "<synthetic>", {})),
+    # zero counts are not enough: an `iterations` that is not null is refused
+    (
+        "synthetic row with usage",
+        _row(
+            "syn",
+            "<synthetic>",
+            _usage((0, 0, 0, 0), advisors=[("adv-x", (0, 0, 0, 0))]),
+        ),
+    ),
+    ("synthetic row with usage", _row("syn", "<synthetic>", _usage((0,) * 4))),
     # rule 4
     ("assistant row without message", {"type": "assistant"}),
     ("assistant row without message", {"type": "assistant", "message": []}),
@@ -484,20 +506,26 @@ _REFUSALS: list[tuple[str, object]] = [
     ("bad iteration entry", _bad(_entry_edit(0, "input_tokens", _DEL))),
     ("bad iteration entry", _bad(_entry_edit(0, "output_tokens", 4.0))),
     ("bad iteration entry", _bad(_usage_edit("iterations", [5]))),
-    ("bad iteration entry", _bad(_entry_edit(1, "output_tokens", True), True)),
-    ("bad advisor model", _bad(_entry_edit(1, "model", _DEL), True)),
-    ("bad advisor model", _bad(_entry_edit(1, "model", "bad model!"), True)),
-    ("bad advisor model", _bad(_entry_edit(1, "model", 5), True)),
+    (
+        "bad iteration entry",
+        _bad(_entry_edit(1, "output_tokens", True), advisors=True),
+    ),
+    ("bad advisor model", _bad(_entry_edit(1, "model", _DEL), advisors=True)),
+    (
+        "bad advisor model",
+        _bad(_entry_edit(1, "model", "bad model!"), advisors=True),
+    ),
+    ("bad advisor model", _bad(_entry_edit(1, "model", 5), advisors=True)),
     # rule 6
     ("iterations do not add up", _bad(_usage_edit("input_tokens", 99))),
     (
         "iterations do not add up",
-        _bad(_usage_edit("cache_read_input_tokens", 0), True),
+        _bad(_usage_edit("cache_read_input_tokens", 0), advisors=True),
     ),
     # a message entry's tokens added to the top level and an advisor's too
     (
         "iterations do not add up",
-        _bad(_usage_edit("input_tokens", 1 + 5), True),
+        _bad(_usage_edit("input_tokens", 1 + 5), advisors=True),
     ),
     # rule 7
     ("message id with other rows", _row("m2", usage=_usage((9, 9, 9, 9)))),
@@ -516,7 +544,7 @@ def test_a_log_that_breaks_a_rule_is_unavailable_and_the_rest_is_printed(
     assert result.returncode == 3
     assert result.stdout == _table(
         _line("a1", "own", "model-a", 1, 10, 20, 30, 40),
-        _gone("a2"),
+        _unavailable("a2"),
         _line("steering", "advisor", "-", *_ZERO),
         _line("total", "own", "model-a", 1, 10, 20, 30, 40),
         _line("total", "advisor", "-", *_ZERO),
@@ -551,7 +579,7 @@ def test_an_undecodable_log_is_unreadable(config: Config) -> None:
     config.steering()
     result = config.run("a1", "a2")
     assert result.returncode == 3
-    assert result.stdout.splitlines()[3] == _gone("a2").strip()
+    assert result.stdout.splitlines()[3] == _unavailable("a2").strip()
     assert result.stderr == (
         "claude-usage: a2: log unreadable\ntotals cover 1 of 2 dispatches\n"
     )
@@ -560,6 +588,31 @@ def test_an_undecodable_log_is_unreadable(config: Config) -> None:
 def test_a_log_that_is_a_directory_is_unreadable(config: Config) -> None:
     config.dispatch("a1")
     (config.root / "projects/-p/s0/subagents/agent-a2.jsonl").mkdir()
+    config.steering()
+    result = config.run("a1", "a2")
+    assert result.returncode == 3
+    assert result.stderr == (
+        "claude-usage: a2: log unreadable\ntotals cover 1 of 2 dispatches\n"
+    )
+
+
+def _fifo(path: Path) -> None:
+    os.mkfifo(path)
+
+
+def _device(path: Path) -> None:
+    path.symlink_to("/dev/zero")
+
+
+@pytest.mark.parametrize("make", [_fifo, _device], ids=["fifo", "dev-zero"])
+def test_a_log_that_is_not_a_regular_file_is_refused_unopened(
+    config: Config, make: Callable[[Path], None]
+) -> None:
+    # Opened, a FIFO hangs the script and /dev/zero exhausts its memory; the
+    # run's own timeout is what would fail these.
+    config.dispatch("a1")
+    log = config.root / "projects/-p/s0/subagents/agent-a2.jsonl"
+    make(log)
     config.steering()
     result = config.run("a1", "a2")
     assert result.returncode == 3
@@ -577,7 +630,7 @@ def test_a_bad_steering_log_is_unavailable_and_dispatches_still_print(
     assert result.returncode == 3
     assert result.stdout == _table(
         _line("a1", "own", "model-a", 1, 10, 20, 30, 40),
-        _gone("steering"),
+        _unavailable("steering"),
         _line("total", "own", "model-a", 1, 10, 20, 30, 40),
     )
     assert result.stderr == (
@@ -598,7 +651,7 @@ def test_a_cut_off_call_without_iterations_is_refused_not_under_counted(
     result = config.run("a1")
     assert result.returncode == 3
     assert "claude-usage: a1: bad iterations, line 2\n" in result.stderr
-    assert _gone("a1") in result.stdout
+    assert _unavailable("a1") in result.stdout
 
 
 # --- nothing from a log is echoed ---------------------------------------------
@@ -616,7 +669,7 @@ def _injected() -> list[tuple[str, list[object]]]:
         ),
         (
             "advisor model",
-            [_bad(_entry_edit(1, "model", f"x {_SECRET}"), True)],
+            [_bad(_entry_edit(1, "model", f"x {_SECRET}"), advisors=True)],
         ),
         ("not json", [f"{_SECRET} {{"]),
         ("not an object", [json.dumps([_SECRET])]),
@@ -703,7 +756,7 @@ def test_an_unknown_id_has_no_log_and_the_id_must_match_exactly(
     assert result.returncode == 3
     assert result.stdout == _table(
         _line("a1", "own", "-", *_ZERO),
-        _gone("a"),
+        _unavailable("a"),
         _line("steering", "advisor", "-", *_ZERO),
         _line("total", "own", "-", *_ZERO),
         _line("total", "advisor", "-", *_ZERO),
@@ -724,7 +777,7 @@ def test_an_id_with_several_logs_is_refused_and_not_located(
     assert result.returncode == 3
     assert result.stdout == _table(
         _line("a1", "own", "-", *_ZERO),
-        _gone("a2"),
+        _unavailable("a2"),
         _line("steering", "advisor", "-", *_ZERO),
         _line("total", "own", "-", *_ZERO),
         _line("total", "advisor", "-", *_ZERO),
@@ -746,7 +799,7 @@ def test_ids_in_two_sessions_leave_the_steering_rows_unavailable(
     assert result.stdout == _table(
         _line("a1", "own", "-", *_ZERO),
         _line("a2", "own", "-", *_ZERO),
-        _gone("steering"),
+        _unavailable("steering"),
         _line("total", "own", "-", *_ZERO),
     )
     assert result.stderr == (
@@ -773,7 +826,7 @@ def test_a_missing_steering_log_is_no_log(config: Config) -> None:
     assert result.returncode == 3
     assert result.stdout == _table(
         _line("a1", "own", "-", *_ZERO),
-        _gone("steering"),
+        _unavailable("steering"),
         _line("total", "own", "-", *_ZERO),
     )
     assert result.stderr == (
@@ -784,7 +837,7 @@ def test_a_missing_steering_log_is_no_log(config: Config) -> None:
 def test_no_located_id_leaves_no_session(config: Config) -> None:
     result = config.run("a1")
     assert result.returncode == 3
-    assert result.stdout == _table(_gone("a1"), _gone("steering"))
+    assert result.stdout == _table(_unavailable("a1"), _unavailable("steering"))
     assert result.stderr == (
         "claude-usage: a1: no log\n"
         "claude-usage: steering: no session\n"
@@ -810,6 +863,9 @@ def test_no_located_id_leaves_no_session(config: Config) -> None:
         (["x" * 129], "claude-usage: an agent id is malformed\n"),
         (["a1", "../x"], "claude-usage: an agent id is malformed\n"),
         (["a1", "a1"], "claude-usage: an agent id is repeated\n"),
+        (["steering"], "claude-usage: an agent id is reserved\n"),
+        (["total"], "claude-usage: an agent id is reserved\n"),
+        (["a1", "total"], "claude-usage: an agent id is reserved\n"),
     ],
 )
 def test_a_call_it_cannot_start_from_exits_2_with_empty_stdout(
@@ -827,17 +883,19 @@ def test_the_longest_id_is_accepted(config: Config) -> None:
     assert config.run("x" * 128).returncode == 0
 
 
-def test_a_missing_projects_dir_exits_2(config: Config, tmp_path: Path) -> None:
-    line = "claude-usage: no projects directory\n"
-    for root in (tmp_path / "empty", tmp_path / "missing"):
-        if root.name == "empty":
-            root.mkdir()
-        result = config.run("a1", env={"CLAUDE_CONFIG_DIR": str(root)})
-        assert (result.returncode, result.stdout, result.stderr) == (
-            2,
-            "",
-            line,
-        )
+@pytest.mark.parametrize("exists", [True, False], ids=["empty", "missing"])
+def test_a_missing_projects_dir_exits_2(
+    config: Config, tmp_path: Path, exists: bool
+) -> None:
+    root = tmp_path / "other"
+    if exists:
+        root.mkdir()
+    result = config.run("a1", env={"CLAUDE_CONFIG_DIR": str(root)})
+    assert (result.returncode, result.stdout, result.stderr) == (
+        2,
+        "",
+        "claude-usage: no projects directory\n",
+    )
 
 
 # --- the interpreter ----------------------------------------------------------
@@ -869,23 +927,45 @@ def _good_table() -> str:
     )
 
 
-@pytest.mark.parametrize("via", ["cwd", "PYTHONPATH"])
-def test_a_shadowing_json_py_is_never_imported(
-    good_config: Config, tmp_path: Path, via: str
+def test_a_hostile_python_environment_changes_nothing(
+    good_config: Config, hostile: tuple[dict[str, str], Path | None]
 ) -> None:
-    # `-I` ignores PYTHON* variables and keeps the working directory off the
-    # path; without it the raising module would crash the script.
-    shadow = tmp_path / "shadow"
-    shadow.mkdir()
-    (shadow / "json.py").write_text(
+    # A stdlib-named module on PYTHONPATH, a bad PYTHONHOME and a raising
+    # usercustomize in the user site each break a Python started without
+    # `-I` (`-E` alone leaves the user site on).
+    env, prefix = hostile
+    _ok(good_config.run("a1", env=env, python=prefix), _good_table())
+
+
+def test_a_json_py_beside_the_script_is_never_imported(
+    good_config: Config, tmp_path: Path
+) -> None:
+    # A script started by path has its own directory first on the path, and
+    # only `-I` takes it off: `-E`, with or without `-s`, leaves it. The
+    # environment is built bare: coverage's variable starts coverage while
+    # `site` runs, which imports the stdlib json before this directory is on
+    # the path, so the case would pass without the flag.
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    for name in ("claude-usage.sh", "claude_usage.py"):
+        shutil.copy2(_SCRIPT.with_name(name), kit / name)
+    (kit / "json.py").write_text(
         'raise RuntimeError("shadowed")\n', encoding="utf-8"
     )
-    result = good_config.run(
-        "a1",
-        env={"PYTHONPATH": str(shadow)} if via == "PYTHONPATH" else None,
-        cwd=shadow if via == "cwd" else None,
-    )
+    result = good_config.run("a1", script=kit / "claude-usage.sh", bare=True)
     _ok(result, _good_table())
+
+
+@pytest.mark.parametrize("version", ["3.8", "3.9"])
+def test_below_the_floor_it_says_so_and_exits_2(
+    good_config: Config, python3_dir: Callable[[str], Path], version: str
+) -> None:
+    result = good_config.run("a1", python=python3_dir(version))
+    assert (result.returncode, result.stdout, result.stderr) == (
+        2,
+        "",
+        "claude-usage: needs Python 3.10 or later\n",
+    )
 
 
 def test_the_output_is_the_same_at_the_floor(
@@ -907,13 +987,13 @@ def test_the_output_is_the_same_at_the_floor(
 def test_the_recorded_logs_are_accepted(config: Config) -> None:
     session = config.root / "projects" / "-p" / "s0"
     for name, target in (
-        ("claude_subagent_2.1.337.jsonl", session / "subagents/agent-a1.jsonl"),
-        ("claude_session_2.1.337.jsonl", session.with_name("s0.jsonl")),
+        (_SUBAGENT_FIXTURE, session / "subagents/agent-a1.jsonl"),
+        (_SESSION_FIXTURE, session.with_name("s0.jsonl")),
     ):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((_FIXTURES / name).read_bytes())
-    # Independent of the script: summed from the fixtures' unique call ids.
     result = config.run("a1")
+    # Independent of the script: summed from the fixtures' unique call ids.
     own = ("claude-opus-5-5", 23, 50, 174_595, 2_610_579, 62_462)
     first = ("claude-fable-5-2", 1, 124_050, 0, 0, 14_454)
     second = ("claude-fable-5-2", 1, 168_053, 0, 0, 6_931)
@@ -933,17 +1013,56 @@ def test_the_recorded_logs_are_accepted(config: Config) -> None:
     )
 
 
+_USAGE_STRINGS = {"standard", "global", "message", "advisor_message"}
+
+
+def _leaves(obj: object) -> list[object]:
+    if isinstance(obj, dict):
+        return [leaf for value in obj.values() for leaf in _leaves(value)]
+    if isinstance(obj, list):
+        return [leaf for value in obj for leaf in _leaves(value)]
+    return [obj]
+
+
+def _check_usage(usage: dict[str, Any]) -> None:
+    entries = usage.get("iterations") or []
+    for entry in entries:
+        if "model" in entry:
+            assert _MODEL.fullmatch(entry["model"]), entry["model"]
+    bare = {
+        **usage,
+        "iterations": [
+            {k: v for k, v in entry.items() if k != "model"}
+            for entry in entries
+        ],
+    }
+    for leaf in _leaves(bare):
+        assert (
+            leaf is None
+            or type(leaf) in (int, bool)
+            or (leaf in _USAGE_STRINGS)
+        ), leaf
+
+
 def test_the_recorded_logs_hold_no_identifying_text() -> None:
-    allowed = {"type", "isSidechain", "message"}
-    for path in _FIXTURES.glob("claude_*_2.1.337.jsonl"):
-        for line in path.read_text(encoding="utf-8").splitlines():
+    names = sorted(path.name for path in _FIXTURES.glob("claude_*.jsonl"))
+    assert names == sorted([_SUBAGENT_FIXTURE, _SESSION_FIXTURE])
+    for name in names:
+        for line in (_FIXTURES / name).read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
-            assert set(row) <= allowed, path.name
+            assert re.fullmatch(r"[a-z-]+", row["type"]), name
             if row["type"] != "assistant":
-                assert set(row) == {"type"}, path.name
-            else:
-                assert set(row["message"]) == {"id", "model", "usage"}
-                assert row["message"]["id"].startswith("msg_")
+                assert set(row) == {"type"}, name
+                continue
+            assert set(row) == {"type", "isSidechain", "message"}, name
+            assert type(row["isSidechain"]) is bool, name
+            message = row["message"]
+            assert set(message) == {"id", "model", "usage"}, name
+            assert re.fullmatch(r"msg_\d+", message["id"]), name
+            assert message["model"] == "<synthetic>" or _MODEL.fullmatch(
+                message["model"]
+            ), name
+            _check_usage(message["usage"])
 
 
 # --- wiring -------------------------------------------------------------------

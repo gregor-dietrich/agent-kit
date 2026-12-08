@@ -476,6 +476,7 @@ def claude_config_dir() -> Path:
 
     Raises ``RuntimeError`` where there is no home directory to find.
     """
+    # scripts/claude_usage.py restates this rule: change both together.
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 

@@ -25,12 +25,12 @@ Exit status: 0 when every log was read. 3 when at least one unit (a dispatch
 or the steering loop) is ``unavailable``: the table is still printed, stderr
 names each such unit and its reason (``claude-usage: <id|steering>: <reason>``
 with ``, line <n>`` where a line is to blame) and a last line says how many
-dispatches the totals cover. 2 for a call it cannot start from: no id, a
-malformed or repeated id, or no ``<config>/projects`` directory (empty
-stdout, one ``claude-usage:`` line on stderr). Anything else is a crash.
+dispatches the totals cover. 2 for a call it cannot start from, such as a
+malformed id or a Python below 3.10 (empty stdout, one ``claude-usage:``
+line on stderr). Anything else is a crash.
 
-Only validated model names, integers, the caller's ids and fixed strings are
-ever printed: never anything else read from a log.
+Nothing read from a log is ever printed but validated model names and
+integers.
 
 The format is Claude Code's private, unversioned one, measured on Claude Code
 2.1.334 to 2.1.337. A log is read whole or not at all: any row that breaks a
@@ -42,7 +42,8 @@ guards a measured fact:
 2. A row whose ``type`` is not ``assistant`` is ignored, and carries no
    ``message.usage``; one that does is a shape this reader does not know.
 3. The steering log holds ``<synthetic>`` rows with ``iterations`` null and
-   four zero counts: skipped. With any non-zero count, refused (checked
+   four zero counts: skipped. With any non-zero count, or an ``iterations``
+   that is not null (an advisor entry would be dropped), refused (checked
    before rule 4, which they would fail).
 4. An ``assistant`` row has a non-empty string ``message.id``, a plausible
    ``message.model`` and the four counts as non-negative integers.
@@ -58,11 +59,18 @@ guards a measured fact:
    ``model`` and ``usage`` (0 differing among 1,263 ids): counted once,
    from the first row; a row that differs is refused.
 
+``isSidechain`` is not read: in 21,606 measured assistant rows every
+dispatch-log row had it true and every steering-log row false.
+
 Every dispatch observed ran asynchronously and wrote its own log under
 ``subagents/``: an id with no such log is ``no log``, one with several is
 ``several logs``, and ids from different sessions leave the steering loop
 ``unavailable`` (``dispatches in several sessions``), since its log is the
 one next to their common session directory.
+
+A log that is not a regular file (a FIFO, a device, a symlink to one) is
+refused as ``log unreadable`` before it is opened, since reading it could
+hang or exhaust memory; a missing log stays ``no log``.
 
 Accepted risks: the format can drift, which refuses (or reads ``no log``)
 rather than guesses, and the repair adds a fixture for the new version
@@ -78,6 +86,13 @@ import re
 import sys
 from operator import add
 from pathlib import Path
+from typing import TypeVar
+
+# The floor, checked before the aliases below, which need 3.10 to evaluate.
+_FLOOR = (3, 10)
+if sys.version_info < _FLOOR:
+    sys.stderr.write("claude-usage: needs Python 3.10 or later\n")
+    sys.exit(2)
 
 _COUNTS = (
     "input_tokens",
@@ -92,14 +107,20 @@ _HEADER = (
     "| dispatch | kind | model | calls | input | cache write | cache read "
     "| output |\n| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |"
 )
-_NONE = (0, 0, 0, 0)
+_RESERVED = {"steering", "total"}  # the table's own labels
 
+# The four token counts, in `_COUNTS` order.
 Counts = tuple[int, ...]
-# A table row: dispatch, kind, model, then calls and the four counts (None
-# for an unavailable unit).
-Row = tuple[str, str, str, Counts | None]
+# Calls, then the four token counts.
+Tally = tuple[int, ...]
+# A table row: dispatch, kind, model, then a tally (None for an unavailable
+# unit).
+Row = tuple[str, str, str, Tally | None]
 # An API call a row vouches for: id, model, usage, counts, advisor calls.
 Call = tuple[str, str, dict[str, object], Counts, list[tuple[str, Counts]]]
+_NO_COUNTS: Counts = (0, 0, 0, 0)
+_NO_TALLY: Tally = (0, 0, 0, 0, 0)
+_Key = TypeVar("_Key")
 
 
 class Unavailable(Exception):
@@ -124,6 +145,11 @@ def _is_model(model: object) -> bool:
     return isinstance(model, str) and bool(_MODEL.fullmatch(model))
 
 
+def _accumulate(into: dict[_Key, Tally], key: _Key, nums: Tally) -> None:
+    """Add *nums* to the tally at *key* of *into*."""
+    into[key] = tuple(map(add, into.get(key, _NO_TALLY), nums))
+
+
 def _call(row: dict[str, object]) -> Call | None:
     """Rules 2 to 6 for one row; None for a row that is no API call.
 
@@ -138,7 +164,7 @@ def _call(row: dict[str, object]) -> Call | None:
         raise Unavailable("assistant row without message")
     usage = message.get("usage")
     if message.get("model") == _SYNTHETIC:
-        if _counts(usage) == _NONE:
+        if _counts(usage) == _NO_COUNTS and usage.get("iterations") is None:
             return None
         raise Unavailable("synthetic row with usage")
     call_id, model = message.get("id"), message.get("model")
@@ -153,7 +179,7 @@ def _call(row: dict[str, object]) -> Call | None:
     if not (isinstance(iterations, list) and iterations):
         raise Unavailable("bad iterations")
     advisors: list[tuple[str, Counts]] = []
-    own = _NONE
+    own = _NO_COUNTS
     for entry in iterations:
         kind = entry.get("type") if isinstance(entry, dict) else None
         entry_counts = _counts(entry)
@@ -184,16 +210,20 @@ def _parse(line: str, number: int) -> Call | None:
         raise Unavailable(bad.reason, number) from None
 
 
-def read_log(path: Path) -> tuple[dict[str, Counts], list[tuple[str, Counts]]]:
+def read_log(path: Path) -> tuple[dict[str, Tally], list[tuple[str, Counts]]]:
     """A log's own sums per model and its advisor calls, in log order.
 
-    Each own sum is ``(calls, input, cache write, cache read, output)``.
+    Each own sum is a tally: ``(calls, input, cache write, cache read,
+    output)``.
     Raises ``Unavailable`` rather than return a partial sum.
     """
     seen: dict[str, tuple[str, dict[str, object]]] = {}
-    own: dict[str, Counts] = {}
+    own: dict[str, Tally] = {}
     advisors: list[tuple[str, Counts]] = []
     try:
+        if not path.is_file():
+            # Never open a FIFO or a device: it can hang or exhaust memory.
+            raise Unavailable("log unreadable" if path.exists() else "no log")
         with open(path, encoding="utf-8") as log:
             for number, line in enumerate(log, 1):
                 if not line.strip():
@@ -207,12 +237,8 @@ def read_log(path: Path) -> tuple[dict[str, Counts], list[tuple[str, Counts]]]:
                         raise Unavailable("message id with other rows", number)
                     continue
                 seen[call_id] = (model, usage)
-                own[model] = tuple(
-                    map(add, own.get(model, (0,) * 5), (1, *counts))
-                )
+                _accumulate(own, model, (1, *counts))
                 advisors += found
-    except FileNotFoundError:
-        raise Unavailable("no log") from None
     except (OSError, UnicodeDecodeError):
         raise Unavailable("log unreadable") from None
     return own, advisors
@@ -238,24 +264,26 @@ def steering_log(sessions: set[Path]) -> Path:
 
 def render(rows: list[Row]) -> str:
     """The Markdown table of *rows*, then a ``total`` row per kind and model."""
-    totals: dict[tuple[str, str], Counts] = {}
+    totals: dict[tuple[str, str], Tally] = {}
     for _, kind, model, nums in rows:
         if nums is not None:
-            key = (kind, model)
-            totals[key] = tuple(map(add, totals.get(key, (0,) * 5), nums))
+            _accumulate(totals, (kind, model), nums)
     ordered = sorted(totals.items(), key=lambda t: (t[0][0] != "own", t[0][1]))
     lines = [_HEADER]
     for label, kind, model, nums in [
         *rows,
         *(("total", *key, nums) for key, nums in ordered),
     ]:
-        cells = ["-"] * 5 if nums is None else [f"{n:,}" for n in nums]
+        cells = (
+            ["-"] * len(_NO_TALLY) if nums is None else [f"{n:,}" for n in nums]
+        )
         lines.append(f"| {label} | {kind} | {model} | {' | '.join(cells)} |")
     return "\n".join(lines) + "\n"
 
 
 def _config_dir() -> Path:
     """``CLAUDE_CONFIG_DIR``, else ``~/.claude``; RuntimeError: no home."""
+    # Restates claude_config_dir of hooks/hook_lib.py, which -I cannot import.
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
@@ -275,6 +303,8 @@ def main(ids: list[str]) -> int:
         return _refuse("usage: claude-usage.sh <agent-id>...")
     if not all(_ID.fullmatch(i) for i in ids):
         return _refuse("an agent id is malformed")
+    if _RESERVED & set(ids):
+        return _refuse("an agent id is reserved")
     if len(set(ids)) != len(ids):
         return _refuse("an agent id is repeated")
     try:
@@ -287,6 +317,7 @@ def main(ids: list[str]) -> int:
     rows: list[Row] = []
     problems: list[str] = []
     sessions: set[Path] = set()
+    unread = 0
     for agent_id in ids:
         try:
             path = locate(projects, agent_id)
@@ -296,22 +327,20 @@ def main(ids: list[str]) -> int:
         except Unavailable as bad:
             problems.append(_why(agent_id, bad))
             rows.append((agent_id, "unavailable", "-", None))
+            unread += 1
             continue
         rows += [(agent_id, "own", m, n) for m, n in sorted(own.items())]
-        rows += [] if own else [(agent_id, "own", "-", (0,) * 5)]
+        rows += [] if own else [(agent_id, "own", "-", _NO_TALLY)]
         rows += [(agent_id, "advisor", m, (1, *n)) for m, n in advisors]
-    covered = len(ids) - len(problems)
 
     try:
-        per_model: dict[str, Counts] = {}
+        per_model: dict[str, Tally] = {}
         for model, nums in read_log(steering_log(sessions))[1]:
-            per_model[model] = tuple(
-                map(add, per_model.get(model, (0,) * 5), (1, *nums))
-            )
+            _accumulate(per_model, model, (1, *nums))
         rows += [
             ("steering", "advisor", m, n) for m, n in sorted(per_model.items())
         ]
-        rows += [] if per_model else [("steering", "advisor", "-", (0,) * 5)]
+        rows += [] if per_model else [("steering", "advisor", "-", _NO_TALLY)]
     except Unavailable as bad:
         problems.append(_why("steering", bad))
         rows.append(("steering", "unavailable", "-", None))
@@ -319,7 +348,9 @@ def main(ids: list[str]) -> int:
     sys.stdout.write(render(rows))
     if problems:
         sys.stderr.write("".join(problems))
-        sys.stderr.write(f"totals cover {covered} of {len(ids)} dispatches\n")
+        sys.stderr.write(
+            f"totals cover {len(ids) - unread} of {len(ids)} dispatches\n"
+        )
     return 3 if problems else 0
 
 

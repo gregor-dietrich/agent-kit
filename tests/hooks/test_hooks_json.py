@@ -2,8 +2,8 @@
 
 A hook that is registered but cannot start fails open exactly like one
 that crashes, so the wiring is pinned as carefully as the guards. The
-``python3_dir`` fixture these floor tests use is shared with
-``tests/scripts`` and lives in ``tests/conftest.py``.
+``python3_dir`` and ``hostile`` fixtures these tests use are shared with
+``tests/scripts`` and live in ``tests/conftest.py``.
 """
 
 import json
@@ -177,58 +177,6 @@ def test_the_registered_command_denies_end_to_end(
     _run_guard(matcher, command, tmp_path)
 
 
-@pytest.fixture(params=["pythonpath", "pythonhome", "user-site"])
-def hostile(
-    request: pytest.FixtureRequest,
-    tmp_path: Path,
-    python3_dir: Callable[[str], Path],
-) -> tuple[dict[str, str], Path | None]:
-    """An environment that breaks a Python started without ``-E -s``.
-
-    Returns the extra environment and the PATH prefix to run under.
-    """
-    if request.param == "pythonpath":
-        # A stdlib-named module ahead of the standard library.
-        shadow = tmp_path / "shadow"
-        shadow.mkdir()
-        (shadow / "json.py").write_text(
-            'raise RuntimeError("shadowed")\n', encoding="utf-8"
-        )
-        return {"PYTHONPATH": str(shadow)}, None
-    if request.param == "pythonhome":
-        return {"PYTHONHOME": str(tmp_path / "nonexistent")}, None
-    # The venv's python3 has the user site disabled, so this case runs the
-    # floor interpreter, where each guard reaches its own verdict. HOME is
-    # what a Python started with -E alone still reads, so it pins -s.
-    # PYTHONUSERBASE keeps the lookup below out of the real user site, and
-    # an empty PYTHONNOUSERSITE overrides an ambient one, which would
-    # switch the user site off by itself.
-    bin_dir = python3_dir("3.10")
-    home = tmp_path / "home"
-    env = {
-        "HOME": str(home),
-        "PYTHONUSERBASE": str(home / ".local"),
-        "PYTHONNOUSERSITE": "",
-    }
-    site = subprocess.run(
-        [
-            bin_dir / "python3",
-            "-c",
-            "import site; print(site.getusersitepackages())",
-        ],
-        env={**os.environ, **env},
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    ).stdout.strip()
-    Path(site).mkdir(parents=True)
-    (Path(site) / "usercustomize.py").write_text(
-        'raise SystemExit("usercustomize ran")\n', encoding="utf-8"
-    )
-    return env, bin_dir
-
-
 @pytest.mark.parametrize(("event", "matcher", "command"), _GUARDS)
 def test_the_registered_command_ignores_a_hostile_python_environment(
     event: str,
@@ -269,13 +217,17 @@ def test_the_registered_command_holds_the_python_floor(
 
 
 # Run under the floor interpreter: prints every import in a ``*.py`` directly
-# in argv[1] that is neither 3.10's stdlib nor a sibling module.
+# in argv[1] that is not 3.10's stdlib, nor (when argv[2] is "siblings") a
+# sibling module. The hooks import their siblings; a script started
+# ``python3 -I`` has its own directory off the path, so it cannot.
 _IMPORT_CHECK = """
 import ast, sys
 from pathlib import Path
 
 files = sorted(Path(sys.argv[1]).glob("*.py"))
-known = sys.stdlib_module_names | {f.stem for f in files}
+known = sys.stdlib_module_names
+if sys.argv[2] == "siblings":
+    known = known | {f.stem for f in files}
 for file in files:
     for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -291,10 +243,17 @@ for file in files:
 
 
 def _unknown_imports(
-    directory: Path, bin_dir: Path
+    directory: Path, bin_dir: Path, siblings: bool
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [bin_dir / "python3", "-I", "-c", _IMPORT_CHECK, str(directory)],
+        [
+            bin_dir / "python3",
+            "-I",
+            "-c",
+            _IMPORT_CHECK,
+            str(directory),
+            "siblings" if siblings else "none",
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -302,21 +261,33 @@ def _unknown_imports(
     )
 
 
-@pytest.mark.parametrize("directory", ["hooks", "scripts"])
+@pytest.mark.parametrize(
+    ("directory", "siblings"), [("hooks", True), ("scripts", False)]
+)
 def test_python_files_import_only_the_floors_stdlib(
-    directory: str, python3_dir: Callable[[str], Path]
+    directory: str, siblings: bool, python3_dir: Callable[[str], Path]
 ) -> None:
-    # The floor test probes one path per guard (and one run of the script);
-    # an import inside a function on an unprobed path would pass it, and the
-    # venv the tests run under has third-party packages that would satisfy
-    # the import anyway. Checked against 3.10's stdlib, a function-level
-    # ``tomllib`` (3.11+) shows too.
-    result = _unknown_imports(_ROOT / directory, python3_dir("3.10"))
+    # The floor test probes one path per guard (and one run of
+    # claude-usage.sh); an import inside a function on an unprobed path would
+    # pass it, and the venv the tests run under has third-party packages that
+    # would satisfy the import anyway. Checked against 3.10's stdlib, a
+    # function-level ``tomllib`` (3.11+) shows too.
+    result = _unknown_imports(_ROOT / directory, python3_dir("3.10"), siblings)
     assert (result.returncode, result.stdout) == (0, ""), result.stdout
 
 
+@pytest.mark.parametrize(
+    ("siblings", "expected"),
+    [
+        (True, ["b.py:5: tomli", "b.py:6: tomllib"]),
+        (False, ["b.py:1: a", "b.py:5: tomli", "b.py:6: tomllib"]),
+    ],
+)
 def test_the_import_check_names_what_is_not_stdlib_or_a_sibling(
-    tmp_path: Path, python3_dir: Callable[[str], Path]
+    siblings: bool,
+    expected: list[str],
+    tmp_path: Path,
+    python3_dir: Callable[[str], Path],
 ) -> None:
     (tmp_path / "a.py").write_text("import json\n", encoding="utf-8")
     (tmp_path / "b.py").write_text(
@@ -325,9 +296,9 @@ def test_the_import_check_names_what_is_not_stdlib_or_a_sibling(
         "    from tomllib import loads\n",
         encoding="utf-8",
     )
-    result = _unknown_imports(tmp_path, python3_dir("3.10"))
+    result = _unknown_imports(tmp_path, python3_dir("3.10"), siblings)
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["b.py:5: tomli", "b.py:6: tomllib"]
+    assert result.stdout.splitlines() == expected
 
 
 @pytest.mark.parametrize(

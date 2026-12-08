@@ -119,9 +119,9 @@ that can break silently.
   and `claude_usage.py` the tests start run under the venv's python3,
   where coverage measures them; in a session they run under the user's
   python3. The floor tests run each guard once at 3.8, 3.9 and 3.10 and
-  `claude-usage.sh` once at 3.10, and an import check holds every
-  `hooks/*.py` and `scripts/*.py` import, function-level ones included,
-  to 3.10's stdlib.
+  `claude-usage.sh` once at each as well (below 3.10 it names the floor
+  and exits 2), and an import check holds every `hooks/*.py` and
+  `scripts/*.py` import, function-level ones included, to 3.10's stdlib.
   `tests/test_release_snippet.py` needs git 2.35 or later and
   ssh-keygen (OpenSSH 8.2 or later), and fails without them. Where
   `/bin/bash` is a real bash 3.2 (stock macOS), `tests/scripts` runs

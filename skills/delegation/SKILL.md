@@ -315,21 +315,23 @@ tokens unavailable — never invent figures.
 Under Claude Code, a dispatch's tokens come from the session's logs,
 never from the task notification: its `subagent_tokens` is the agent's
 final context, which leaves out every earlier call and every advisor
-call, so it is not reported. Once every dispatch has ended, run
+call, so it is not reported. At the end, run
 `<base>/../../scripts/claude-usage.sh` with the agent id of each
-Agent-tool dispatch (the notification's `<task-id>`) as arguments, give
-each dispatch's agent id in the per-dispatch table, and add the script's
-table to the report unchanged. It has a row per dispatch and model run
-(`own`), one per advisor call a dispatch made (`advisor`, the advisor's
-model), one per advisor model for the steering loop's own advisor calls
-this session to date (`steering`), and totals of all rows per model:
-calls, input, cache write, cache read and output. On exit 3, a dispatch
-or the `steering` rows it could not read are marked `unavailable`, with
-the reason on stderr: report those tokens unavailable, with the reason,
-and the totals as covering the rest. Any other non-zero exit leaves every
-dispatch's tokens unavailable. A dispatch still running is reported as
-running, tokens unavailable, and its id is not passed. A Stage 1c
-bridge's tokens are the ones it prints.
+Agent-tool dispatch that has ended (the notification's `<task-id>`) as
+arguments: each id once (a resumed agent keeps its id), and only an id
+made of letters, digits, `_` and `-`. Give each dispatch's agent id in
+the per-dispatch table, where its tokens are the script's rows for that
+id, and add the script's table to the report unchanged. It has a row per
+dispatch and model run (`own`), one per advisor call a dispatch made
+(`advisor`, the advisor's model), one per advisor model for the steering
+loop's own advisor calls this session to date (`steering`), and totals
+per kind and model: calls, input, cache write, cache read and output. On
+exit 3, a dispatch or the `steering` rows it could not read are marked
+`unavailable`, with the reason on stderr: report those tokens
+unavailable, with the reason, and the totals as covering the rest. Any
+other non-zero exit leaves every dispatch's tokens unavailable. A
+dispatch still running is reported as running, tokens unavailable, and
+its id is not passed. A Stage 1c bridge's tokens are the ones it prints.
 
 ## Rejected alternative: a PreToolUse hook (do not re-propose)
 
