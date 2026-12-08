@@ -48,6 +48,12 @@
 # carries a tool name or tool info. The 1.5.22 run was stopped at that step,
 # so nothing after a checkpoint was measured.
 #
+# A third accepted limit, whatever the version: the step check knows only
+# the shapes it was measured on, so a tool call that `agy` reports in a shape
+# the check reads as a plain step would pass it. `agy` updates often, and a
+# version newer than MEASURED_VERSION runs without a notice; where its run
+# exits 3, the error names both versions.
+#
 # Before dispatching, this wrapper scans the target repository for repo-local
 # executable Antigravity configs under `.agents`, `.agent`, `_agents`, `_agent`
 # (`hooks.json`, `mcp_config.json`, `plugins.json`, `plugins/`) and refuses
@@ -239,9 +245,9 @@ command -v python3 > /dev/null 2>&1 ||
 
 # A floor: 1.5.18 is the oldest version whose tool steps were measured, so the
 # step check cannot be trusted on an older agy CLI. A newer one than
-# MEASURED_VERSION runs, with a notice.
+# MEASURED_VERSION runs, and only an exit 3 names it.
 INSTALLED_VERSION="$(agy --version 2> /dev/null | awk 'NF { print; exit }' || true)"
-# Anything after X.Y.Z is ignored, by the floor and the notice alike.
+# Anything after X.Y.Z is ignored, by the floor and the exit-3 line alike.
 VERSION_RE='^([0-9]+)\.([0-9]+)\.([0-9]+)([^0-9].*)?$'
 # older_than <a> <b>: true when dotted version <a> is older than <b>.
 older_than() {
@@ -262,12 +268,6 @@ fi
 if [[ -z "$INSTALLED_CORE" ]] || older_than "$INSTALLED_CORE" "$MIN_VERSION"; then
 	die "agy reports \"$INSTALLED_VERSION\"; this wrapper needs" \
 		"agy >= $MIN_VERSION. Upgrade Antigravity CLI."
-fi
-if older_than "$MEASURED_VERSION" "$INSTALLED_CORE"; then
-	printf 'NOTE: agy %s is newer than %s, the newest version this\n' \
-		"$INSTALLED_VERSION" "$MEASURED_VERSION" >&2
-	printf '  bridge was measured on: the run may fail verification, and a tool call\n' >&2
-	printf '  reported in a shape the bridge does not check would pass it.\n' >&2
 fi
 
 TIMEOUT_BIN=""
@@ -605,6 +605,12 @@ fail() {
 	printf 'ERROR: %s\n' "$1" >&2
 	shift
 	[[ $# -eq 0 ]] || printf '  %s\n' "$@" >&2
+	if [[ "$status" -eq 3 ]] && older_than "$MEASURED_VERSION" "$INSTALLED_CORE"
+	then
+		printf '  agy %s is newer than %s, the newest version this bridge\n' \
+			"$INSTALLED_VERSION" "$MEASURED_VERSION" >&2
+		printf '  was measured on.\n' >&2
+	fi
 	[[ -z "$TRANSCRIPT" ]] ||
 		printf '  agy transcript: %s\n' "$TRANSCRIPT" >&2
 	if [[ -s "${STDERR_FILE:-}" ]]; then
