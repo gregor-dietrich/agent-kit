@@ -1,7 +1,8 @@
 """Sum Claude Code dispatches' token usage from the session's own logs.
 
 Usage: ``claude-usage.sh <agent-id>...``; each id matches
-``[A-Za-z0-9_-]{1,128}`` and none is repeated. An agent id is what follows
+``[A-Za-z0-9_-]{1,128}``, none is repeated and none is ``steering`` or
+``total``, the table's own labels. An agent id is what follows
 ``agent-`` in a subagent log's file name (the task notification's
 ``<task-id>``).
 
@@ -91,7 +92,9 @@ from typing import TypeVar
 # The floor, checked before the aliases below, which need 3.10 to evaluate.
 _FLOOR = (3, 10)
 if sys.version_info < _FLOOR:
-    sys.stderr.write("claude-usage: needs Python 3.10 or later\n")
+    sys.stderr.write(
+        f"claude-usage: needs Python {_FLOOR[0]}.{_FLOOR[1]} or later\n"
+    )
     sys.exit(2)
 
 _COUNTS = (

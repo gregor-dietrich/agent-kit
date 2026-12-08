@@ -283,7 +283,7 @@ def test_python_files_import_only_the_floors_stdlib(
         (False, ["b.py:1: a", "b.py:5: tomli", "b.py:6: tomllib"]),
     ],
 )
-def test_the_import_check_names_what_is_not_stdlib_or_a_sibling(
+def test_the_import_check_names_what_its_mode_does_not_allow(
     siblings: bool,
     expected: list[str],
     tmp_path: Path,

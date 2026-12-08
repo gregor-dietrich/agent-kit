@@ -123,7 +123,7 @@ def hostile(
     if request.param == "pythonhome":
         return {"PYTHONHOME": str(tmp_path / "nonexistent")}, None
     # The venv's python3 has the user site disabled, so this case runs the
-    # floor interpreter, where each guard reaches its own verdict. HOME is
+    # floor interpreter, where each consumer reaches its own result. HOME is
     # what a Python started with -E alone still reads, so it pins -s.
     # PYTHONUSERBASE keeps the lookup below out of the real user site, and
     # an empty PYTHONNOUSERSITE overrides an ambient one, which would

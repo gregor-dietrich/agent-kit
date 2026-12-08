@@ -319,7 +319,7 @@ call, so it is not reported. At the end, run
 `<base>/../../scripts/claude-usage.sh` with the agent id of each
 Agent-tool dispatch that has ended (the notification's `<task-id>`) as
 arguments: each id once (a resumed agent keeps its id), and only an id
-made of letters, digits, `_` and `-`. Give each dispatch's agent id in
+that matches `[A-Za-z0-9_-]`. Give each dispatch's agent id in
 the per-dispatch table, where its tokens are the script's rows for that
 id, and add the script's table to the report unchanged. It has a row per
 dispatch and model run (`own`), one per advisor call a dispatch made

@@ -601,15 +601,16 @@ def _fifo(path: Path) -> None:
 
 
 def _device(path: Path) -> None:
-    path.symlink_to("/dev/zero")
+    path.symlink_to("/dev/null")
 
 
-@pytest.mark.parametrize("make", [_fifo, _device], ids=["fifo", "dev-zero"])
+@pytest.mark.parametrize("make", [_fifo, _device], ids=["fifo", "device"])
 def test_a_log_that_is_not_a_regular_file_is_refused_unopened(
     config: Config, make: Callable[[Path], None]
 ) -> None:
-    # Opened, a FIFO hangs the script and /dev/zero exhausts its memory; the
-    # run's own timeout is what would fail these.
+    # Opened, a FIFO hangs the script (the run's own timeout would fail the
+    # case) and /dev/zero exhausts its memory. The device here is /dev/null,
+    # which costs nothing: read, it is an empty log and exit 0.
     config.dispatch("a1")
     log = config.root / "projects/-p/s0/subagents/agent-a2.jsonl"
     make(log)
@@ -941,10 +942,11 @@ def test_a_json_py_beside_the_script_is_never_imported(
     good_config: Config, tmp_path: Path
 ) -> None:
     # A script started by path has its own directory first on the path, and
-    # only `-I` takes it off: `-E`, with or without `-s`, leaves it. The
-    # environment is built bare: coverage's variable starts coverage while
-    # `site` runs, which imports the stdlib json before this directory is on
-    # the path, so the case would pass without the flag.
+    # at the 3.10 floor only `-I` takes it off: `-E`, with or without `-s`,
+    # leaves it. The environment is built bare, or the case passes without
+    # the flag: coverage's variable starts coverage while `site` runs, which
+    # imports the stdlib json before this directory is on the path, and an
+    # ambient PYTHONSAFEPATH takes the directory off by itself.
     kit = tmp_path / "kit"
     kit.mkdir()
     for name in ("claude-usage.sh", "claude_usage.py"):
@@ -1017,7 +1019,9 @@ _USAGE_STRINGS = {"standard", "global", "message", "advisor_message"}
 
 
 def _leaves(obj: object) -> list[object]:
+    """Every value under *obj*; a dict's keys must be plain field names."""
     if isinstance(obj, dict):
+        assert all(re.fullmatch(r"[a-z0-9_]+", key) for key in obj), obj
         return [leaf for value in obj.values() for leaf in _leaves(value)]
     if isinstance(obj, list):
         return [leaf for value in obj for leaf in _leaves(value)]
