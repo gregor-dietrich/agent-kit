@@ -272,16 +272,15 @@ in, with one marker file that covers every project:
   tool, and any call queued behind it, may run before the stop, a
   subagent's own calls never show in the stream, and rejecting the run
   undoes none of it. Whatever the version, a tool call `agy` reports in
-  a shape the check accepts would pass: as a plain step, in a
-  `read_file` step's other fields, or in a field the check does not
-  read. A CLI newer than the measured version runs, and a run of it that
-  does not verify names both versions. Residual boundary: `agy` has no
+  a shape the check accepts would pass: as a plain step, in a `read_file`
+  step's other fields, or in a field the check does not read. A CLI
+  newer than the measured version runs, and a run of it the bridge
+  refuses names both versions. Residual boundary: `agy` has no
   `--ignore-user-config`, so user-level settings and MCP config still
   apply. A `checkpoint` step, which `agy` writes in a long run, is taken
   on trust: the stream shows only its usage, and `agy` records no model
-  for it.
-  `scripts/agy-agent.sh` lists the limits in full. Needs `agy` 1.5.18 or
-  later and `python3`. Opt in with:
+  for it. `scripts/agy-agent.sh` lists the limits in full. Needs `agy`
+  1.5.18 or later and `python3`. Opt in with:
 
   ```sh
   mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/agent-kit"

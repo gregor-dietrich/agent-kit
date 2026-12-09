@@ -648,7 +648,7 @@ def test_missing_result_event_exits_3(bridge: Bridge) -> None:
     assert res.stdout == ""
     assert "no result event" in res.stderr
     assert _REDISPATCH in res.stderr
-    # The fake agy reports MEASURED_VERSION: no version line.
+    # The fake agy is not newer than MEASURED_VERSION: no version named.
     assert "newer than" not in res.stderr
 
 
