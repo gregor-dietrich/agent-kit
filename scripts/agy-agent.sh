@@ -102,8 +102,8 @@
 #        strings (a shape `agy` writes itself) likely recur too; a model
 #        mismatch or any other out-of-set step may not. Of two out-of-set
 #        steps, the first decides.
-#   5    `agy` exited non-zero on its own, or (rarely) could not be
-#        started; the error line names its status
+#   5    any other non-zero status of the launched `agy`; the error line
+#        names it
 #   124  the wall-clock bound stopped the run; 137 it had to be killed.
 #        Under the bound, `timeout` passes `agy`'s own status through, so
 #        an `agy` that itself exits 124 or 137 cannot be told from the

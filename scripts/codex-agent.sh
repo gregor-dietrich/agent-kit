@@ -61,8 +61,8 @@
 #        key missing or malformed in the role file; codex did not run
 #   3    the pin could not be verified (banner absent or mismatched), or
 #        codex returned no answer: discard the run
-#   5    codex exited non-zero on its own, or (rarely) could not be
-#        started; the error line names its status
+#   5    any other non-zero status of the launched codex; the error line
+#        names it
 #   124  the wall-clock bound stopped the run; 137 it had to be killed.
 #        Under the bound, `timeout` passes codex's own status through, so
 #        a codex that itself exits 124 or 137 cannot be told from the

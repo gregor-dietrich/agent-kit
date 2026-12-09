@@ -1459,7 +1459,7 @@ def test_newer_agy_unverified_run_names_both_versions(
 def test_newer_agy_own_failure_names_no_newer_than(
     bridge: Bridge, agy_status: int
 ) -> None:
-    # Only a run this bridge refuses names the versions; agy's own failure,
+    # Only a run this bridge refuses names both versions; agy's own failure,
     # an exit 3 included, says nothing about the shapes the check knows.
     (bridge.fake / "version").write_text("1.6.0\n", encoding="utf-8")
     (bridge.fake / "status").write_text(f"{agy_status}\n", encoding="utf-8")
@@ -1481,32 +1481,20 @@ def test_agy_own_failure_exits_5_naming_its_status(
     assert res.stdout == ""
 
 
+@pytest.mark.parametrize("bounded", [True, False])
 @pytest.mark.parametrize("agy_status", [124, 137])
-def test_agy_own_124_or_137_is_exit_5_without_a_bound(
-    bridge: Bridge, agy_status: int
+def test_agy_own_124_or_137_is_exit_5_only_without_a_bound(
+    bridge: Bridge, agy_status: int, bounded: bool
 ) -> None:
     # `timeout` passes a child's status through, so only an unbound run
-    # can tell agy's own 124/137 from the bound's.
-    _set_bounded(bridge, False)
+    # can tell agy's own 124/137 from the bound's; under the bound, the
+    # documented limit: the bound's status and advice.
+    _set_bounded(bridge, bounded)
     (bridge.fake / "status").write_text(f"{agy_status}\n", encoding="utf-8")
     res = bridge.run("code-reviewer", str(bridge.prompt))
-    assert res.returncode == 5, res.stderr
+    assert res.returncode == (agy_status if bounded else 5), res.stderr
     assert f"ERROR: agy exited {agy_status}." in res.stderr
-    assert "-second bound" not in res.stderr
-    assert res.stdout == ""
-
-
-@pytest.mark.parametrize("agy_status", [124, 137])
-def test_agy_own_124_or_137_under_the_bound_keeps_its_status(
-    bridge: Bridge, agy_status: int
-) -> None:
-    # The documented limit: the bound's advice, though agy exited itself.
-    _set_bounded(bridge, True)
-    (bridge.fake / "status").write_text(f"{agy_status}\n", encoding="utf-8")
-    res = bridge.run("code-reviewer", str(bridge.prompt))
-    assert res.returncode == agy_status, res.stderr
-    assert f"ERROR: agy exited {agy_status}." in res.stderr
-    assert "-second bound" in res.stderr
+    assert ("-second bound" in res.stderr) == bounded
     assert res.stdout == ""
 
 
