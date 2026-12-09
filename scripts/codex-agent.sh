@@ -244,8 +244,8 @@ COMBINED="$WORKDIR/prompt"
 	cat -- "$PROMPT_FILE"
 } > "$COMBINED"
 
-printf 'Dispatching %s to Codex: model %s, reasoning effort %s,\n' \
-	"$ROLE" "$MODEL" "$EFFORT" >&2
+printf 'Dispatching %s to Codex (%s): model %s, reasoning effort %s,\n' \
+	"$ROLE" "$INSTALLED_VERSION" "$MODEL" "$EFFORT" >&2
 printf '  sandbox %s, in %s\n' "$SANDBOX" "$ROOT" >&2
 
 # Always at least one element: "${EMPTY[@]}" is an unbound-variable error

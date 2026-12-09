@@ -1426,6 +1426,8 @@ def test_any_agy_from_the_floor_runs_without_notice(
     assert res.stdout == _MESSAGE
     assert "NOTE:" not in res.stderr
     assert "newer than" not in res.stderr
+    # The installed version, as a datum on every run (#155).
+    assert f"to Antigravity (agy {version}): model" in res.stderr
 
 
 @pytest.mark.parametrize(

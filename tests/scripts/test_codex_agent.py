@@ -709,6 +709,8 @@ def test_the_version_floor(bridge: Bridge, version: str, status: int) -> None:
     result = bridge.run()
     assert result.returncode == status, result.stderr
     assert bridge.dispatched == (status == 0)
+    # The installed version, as a datum on every run (#155).
+    assert (f"to Codex ({version}): model" in result.stderr) == (status == 0)
 
 
 @pytest.mark.parametrize("prompt", [None, ""])

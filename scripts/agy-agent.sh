@@ -71,7 +71,8 @@
 # below were measured on the Antigravity CLI version named by MEASURED_VERSION
 # below (the `checkpoint` step only on 1.5.22, in a run cut short at it);
 # MIN_VERSION is the floor. A newer `agy` runs, and a run of it this bridge
-# refuses names both versions before its advice.
+# refuses names both versions before its advice. Every run names the
+# installed version on its "Dispatching" line, as a datum, not a caveat.
 #
 # Usage:
 #   agy-agent.sh <role> <prompt-file> [<transcript-file>]
@@ -245,7 +246,8 @@ command -v python3 > /dev/null 2>&1 ||
 
 # A floor: 1.5.18 is the oldest version whose tool steps were measured, so the
 # step check cannot be trusted on an older agy CLI. A newer one than
-# MEASURED_VERSION runs, and only a run this bridge refuses names it.
+# MEASURED_VERSION runs, and only a run this bridge refuses names it as
+# newer; the "Dispatching" line names the installed version on every run.
 INSTALLED_VERSION="$(agy --version 2> /dev/null | awk 'NF { print; exit }' || true)"
 # Anything after X.Y.Z is ignored, by the floor and the newer-than check alike.
 VERSION_RE='^([0-9]+)\.([0-9]+)\.([0-9]+)([^0-9].*)?$'
@@ -557,7 +559,8 @@ PY
 { : > "$STREAM_FILE"; } 2> /dev/null ||
 	die "transcript path is not writable: $STREAM_FILE"
 
-printf 'Dispatching %s to Antigravity: model %s,\n' "$ROLE" "$MODEL" >&2
+printf 'Dispatching %s to Antigravity (agy %s): model %s,\n' \
+	"$ROLE" "$INSTALLED_VERSION" "$MODEL" >&2
 printf '  sandboxed, every step checked, in %s\n' "$ROOT" >&2
 
 if [[ -n "$TIMEOUT_BIN" ]]; then
