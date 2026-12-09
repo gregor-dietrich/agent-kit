@@ -719,7 +719,7 @@ def test_pre_dispatch_encoding_failure_leaves_no_transcript(
 
 @pytest.mark.parametrize(
     ("agy_status", "model", "expected_code"),
-    [("7", _MODEL, 7), ("0", "gemini-wrong", 3)],
+    [("7", _MODEL, 5), ("0", "gemini-wrong", 3)],
 )
 def test_failure_surfaces_bounded_stderr_and_transcript(
     bridge: Bridge,
@@ -1340,7 +1340,7 @@ def test_a_bad_step_is_named_where_only_verify_can_read_it(
     _assert_step_rejected(res, message, recurs)
 
 
-@pytest.mark.parametrize(("agy_status", "code"), [("7", 7), ("0", 3)])
+@pytest.mark.parametrize(("agy_status", "code"), [("7", 5), ("0", 3)])
 def test_unreadable_final_fragment_is_judged_by_verify_and_agy_status(
     bridge: Bridge, agy_status: str, code: int
 ) -> None:
@@ -1353,7 +1353,7 @@ def test_unreadable_final_fragment_is_judged_by_verify_and_agy_status(
     assert res.returncode == code, res.stderr
     assert res.stdout == ""
     assert "Sent agy SIGTERM" not in res.stderr
-    assert ("agy exited 7" in res.stderr) == (code == 7)
+    assert ("agy exited 7" in res.stderr) == (code == 5)
     assert (f"ERROR: {_UNREADABLE}" in res.stderr) == (code == 3)
 
 
@@ -1462,9 +1462,21 @@ def test_newer_agy_own_failure_names_no_version(
     (bridge.fake / "version").write_text("1.6.0\n", encoding="utf-8")
     (bridge.fake / "status").write_text(f"{agy_status}\n", encoding="utf-8")
     res = bridge.run("code-reviewer", str(bridge.prompt))
-    assert res.returncode == agy_status, res.stderr
+    assert res.returncode == 5, res.stderr
     assert f"ERROR: agy exited {agy_status}." in res.stderr
     assert "newer than" not in res.stderr
+
+
+@pytest.mark.parametrize("agy_status", [2, 3, 130])
+def test_agy_own_failure_exits_5_naming_its_status(
+    bridge: Bridge, agy_status: int
+) -> None:
+    # The stream verifies, so the fall-through decides, not `verify`.
+    (bridge.fake / "status").write_text(f"{agy_status}\n", encoding="utf-8")
+    res = bridge.run("code-reviewer", str(bridge.prompt))
+    assert res.returncode == 5, res.stderr
+    assert f"ERROR: agy exited {agy_status}." in res.stderr
+    assert res.stdout == ""
 
 
 def test_json_py_in_caller_cwd_is_never_imported(bridge: Bridge) -> None:

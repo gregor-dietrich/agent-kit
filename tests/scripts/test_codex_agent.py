@@ -433,17 +433,20 @@ def test_codex_exit_0_without_an_answer_exits_3(
     assert result.stdout == ""
 
 
-def test_codex_failure_status_passes_through(bridge: Bridge) -> None:
-    (bridge.fake / "status").write_text("7\n")
+@pytest.mark.parametrize("status", [2, 3, 7, 130])
+def test_codex_own_failure_exits_5_naming_its_status(
+    bridge: Bridge, status: int
+) -> None:
+    (bridge.fake / "status").write_text(f"{status}\n")
     result = bridge.run()
-    assert result.returncode == 7
-    assert "codex exec exited 7" in result.stderr
+    assert result.returncode == 5
+    assert f"ERROR: codex exec exited {status}." in result.stderr
     assert "codex stderr:" not in result.stderr
     assert result.stdout == ""
 
 
 @pytest.mark.parametrize(
-    ("how", "status"), [("failure", 7), ("mismatch", 3), ("no answer", 3)]
+    ("how", "status"), [("failure", 5), ("mismatch", 3), ("no answer", 3)]
 )
 def test_an_error_after_codex_ran_names_the_transcript(
     bridge: Bridge, how: str, status: int
@@ -543,7 +546,7 @@ def test_a_token_line_that_is_no_figure_is_shown_not_guessed(
 def test_tokens_are_reported_on_a_failed_run(bridge: Bridge) -> None:
     (bridge.fake / "status").write_text("7\n")
     result = bridge.run()
-    assert result.returncode == 7
+    assert result.returncode == 5
     assert "tokens used (normalised): 1234\n" in result.stderr
 
 

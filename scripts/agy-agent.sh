@@ -102,9 +102,13 @@
 #        strings (a shape `agy` writes itself) likely recur too; a model
 #        mismatch or any other out-of-set step may not. Of two out-of-set
 #        steps, the first decides.
-#   124  the wall-clock bound stopped the run; 137 it had to be killed
+#   5    `agy` ran and failed on its own (it exited non-zero); the error
+#        line names its status
+#   124  the wall-clock bound stopped the run; 137 it had to be killed.
+#        Under the bound, `timeout` passes `agy`'s own status through, so
+#        an `agy` that itself exits 124 or 137 cannot be told from the
+#        bound; either way `agy` ran
 #   128+n  this wrapper got signal n (HUP, INT, TERM) and stopped `agy`
-#   else `agy`'s own status, when `agy` itself failed
 #
 # Environment:
 #   AGY_AGENT_TIMEOUT           bounds one dispatch in whole seconds (default
@@ -694,7 +698,7 @@ if [[ -n "$TIMEOUT_BIN" ]] && ((STATUS == 124 || STATUS == 137)); then
 		'after ignoring TERM, or the OOM killer). Raise' \
 		'it with AGY_AGENT_TIMEOUT=<seconds>.'
 fi
-[[ "$STATUS" -eq 0 ]] || fail "$STATUS" "agy exited $STATUS."
+[[ "$STATUS" -eq 0 ]] || fail 5 "agy exited $STATUS."
 
 if [[ "$VERIFY_STATUS" -ne 0 ]]; then
 	DETAILS=()

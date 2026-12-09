@@ -61,9 +61,13 @@
 #        key missing or malformed in the role file; codex did not run
 #   3    the pin could not be verified (banner absent or mismatched), or
 #        codex returned no answer: discard the run
-#   124  the wall-clock bound stopped the run; 137 it had to be killed
+#   5    codex ran and failed on its own (it exited non-zero); the error
+#        line names its status
+#   124  the wall-clock bound stopped the run; 137 it had to be killed.
+#        Under the bound, `timeout` passes codex's own status through, so
+#        a codex that itself exits 124 or 137 cannot be told from the
+#        bound; either way codex ran
 #   128+n  this wrapper got signal n (HUP, INT, TERM) and stopped codex
-#   else codex's own status, when codex itself failed
 #
 # Environment: CODEX_AGENT_TIMEOUT bounds one dispatch, in whole seconds
 # (default 7200). 0 and suffix forms (`2h`) are refused: `timeout` reads 0
@@ -308,7 +312,7 @@ if [[ -n "$TIMEOUT_BIN" ]] && ((STATUS == 124 || STATUS == 137)); then
 		'after ignoring TERM, or the OOM killer). Raise' \
 		'it with CODEX_AGENT_TIMEOUT=<seconds>.'
 fi
-[[ "$STATUS" -eq 0 ]] || fail "$STATUS" "codex exec exited $STATUS."
+[[ "$STATUS" -eq 0 ]] || fail 5 "codex exec exited $STATUS."
 
 # The banner is the block between the first two `----` rules, and only a
 # closed one counts; bounding the search keeps a prompt or answer line

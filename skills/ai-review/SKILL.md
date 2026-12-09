@@ -270,8 +270,8 @@ order:
   lines, never the transcript wholesale. Each bridge checks its own
   opt-in file and exits 2 without it. Any non-zero exit means this stage
   did not happen: exit 2 means the second vendor was not called; on any
-  other exit (3, 124, 137, or the CLI's own status) it ran and billed —
-  record the dispatch and the tokens reported in Stage 5.
+  other exit (3, 5, 124 or 137) it ran and billed — record the dispatch
+  and the tokens reported in Stage 5.
 
 Every dispatch above runs on one model family. Correlated blind spots
 survive that unanimously, and five same-family reviewers agreeing is
