@@ -445,6 +445,35 @@ def test_codex_own_failure_exits_5_naming_its_status(
     assert result.stdout == ""
 
 
+@pytest.mark.parametrize("status", [124, 137])
+def test_codex_own_124_or_137_is_exit_5_without_a_bound(
+    bridge: Bridge, status: int
+) -> None:
+    # `timeout` passes a child's status through, so only an unbound run
+    # can tell codex's own 124/137 from the bound's.
+    bridge.unbound()
+    (bridge.fake / "status").write_text(f"{status}\n")
+    result = bridge.run()
+    assert result.returncode == 5
+    assert f"ERROR: codex exec exited {status}." in result.stderr
+    assert "-second bound" not in result.stderr
+    assert result.stdout == ""
+
+
+@pytest.mark.skipif(not _BOUND, reason="no timeout/gtimeout on PATH")
+@pytest.mark.parametrize("status", [124, 137])
+def test_codex_own_124_or_137_under_the_bound_keeps_its_status(
+    bridge: Bridge, status: int
+) -> None:
+    # The documented limit: the bound's advice, though codex exited itself.
+    (bridge.fake / "status").write_text(f"{status}\n")
+    result = bridge.run()
+    assert result.returncode == status
+    assert f"ERROR: codex exec exited {status}." in result.stderr
+    assert "-second bound" in result.stderr
+    assert result.stdout == ""
+
+
 @pytest.mark.parametrize(
     ("how", "status"), [("failure", 5), ("mismatch", 3), ("no answer", 3)]
 )

@@ -61,12 +61,13 @@
 #        key missing or malformed in the role file; codex did not run
 #   3    the pin could not be verified (banner absent or mismatched), or
 #        codex returned no answer: discard the run
-#   5    codex ran and failed on its own (it exited non-zero); the error
-#        line names its status
+#   5    codex exited non-zero on its own, or (rarely) could not be
+#        started; the error line names its status
 #   124  the wall-clock bound stopped the run; 137 it had to be killed.
 #        Under the bound, `timeout` passes codex's own status through, so
 #        a codex that itself exits 124 or 137 cannot be told from the
-#        bound; either way codex ran
+#        bound; either way codex ran. An accepted limit: only the error
+#        line's advice to raise the bound may then be wrong
 #   128+n  this wrapper got signal n (HUP, INT, TERM) and stopped codex
 #
 # Environment: CODEX_AGENT_TIMEOUT bounds one dispatch, in whole seconds

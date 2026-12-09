@@ -648,7 +648,7 @@ def test_missing_result_event_exits_3(bridge: Bridge) -> None:
     assert res.stdout == ""
     assert "no result event" in res.stderr
     assert _REDISPATCH in res.stderr
-    # The fake agy is not newer than MEASURED_VERSION: no version named.
+    # The fake agy is not newer than MEASURED_VERSION: no newer-than sentence.
     assert "newer than" not in res.stderr
 
 
@@ -1416,7 +1416,9 @@ def test_valid_init_is_not_stopped(bridge: Bridge, blank_line: bool) -> None:
     assert _WATCHER_FAILED not in res.stderr
 
 
-@pytest.mark.parametrize("version", ["1.5.18", "1.5.19", "1.6.0", "2.0.0"])
+@pytest.mark.parametrize(
+    "version", ["1.5.18", "1.5.19", "1.6.0", "2.0.0", "2.0.0-beta.1"]
+)
 def test_any_agy_from_the_floor_runs_without_notice(
     bridge: Bridge, version: str
 ) -> None:
@@ -1454,7 +1456,7 @@ def test_newer_agy_unverified_run_names_both_versions(
 
 
 @pytest.mark.parametrize("agy_status", [3, 7])
-def test_newer_agy_own_failure_names_no_version(
+def test_newer_agy_own_failure_names_no_newer_than(
     bridge: Bridge, agy_status: int
 ) -> None:
     # Only a run this bridge refuses names the versions; agy's own failure,
@@ -1476,6 +1478,35 @@ def test_agy_own_failure_exits_5_naming_its_status(
     res = bridge.run("code-reviewer", str(bridge.prompt))
     assert res.returncode == 5, res.stderr
     assert f"ERROR: agy exited {agy_status}." in res.stderr
+    assert res.stdout == ""
+
+
+@pytest.mark.parametrize("agy_status", [124, 137])
+def test_agy_own_124_or_137_is_exit_5_without_a_bound(
+    bridge: Bridge, agy_status: int
+) -> None:
+    # `timeout` passes a child's status through, so only an unbound run
+    # can tell agy's own 124/137 from the bound's.
+    _set_bounded(bridge, False)
+    (bridge.fake / "status").write_text(f"{agy_status}\n", encoding="utf-8")
+    res = bridge.run("code-reviewer", str(bridge.prompt))
+    assert res.returncode == 5, res.stderr
+    assert f"ERROR: agy exited {agy_status}." in res.stderr
+    assert "-second bound" not in res.stderr
+    assert res.stdout == ""
+
+
+@pytest.mark.parametrize("agy_status", [124, 137])
+def test_agy_own_124_or_137_under_the_bound_keeps_its_status(
+    bridge: Bridge, agy_status: int
+) -> None:
+    # The documented limit: the bound's advice, though agy exited itself.
+    _set_bounded(bridge, True)
+    (bridge.fake / "status").write_text(f"{agy_status}\n", encoding="utf-8")
+    res = bridge.run("code-reviewer", str(bridge.prompt))
+    assert res.returncode == agy_status, res.stderr
+    assert f"ERROR: agy exited {agy_status}." in res.stderr
+    assert "-second bound" in res.stderr
     assert res.stdout == ""
 
 
