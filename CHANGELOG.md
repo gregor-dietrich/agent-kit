@@ -4,6 +4,57 @@ All notable user-facing changes to `agent-kit` are documented here.
 Releases `v0.1.0` through `v0.5.1` predate this file and are recorded in
 git tag annotations (`git tag -n1 'v0.*'`).
 
+## [0.10.0] - 2026-12-09
+
+No guard denies a call the previous release let through, nothing that
+worked stops working, and updating needs no step.
+
+### Added
+
+- `/agent-kit:upkeep ci [PR# | branch]`, a fourth mode: it gathers a
+  PR's failing CI checks and workflow runs on GitHub or Gitea,
+  root-causes each failure per `agent-kit:debugging` against the base,
+  recommends a destination for each, a rerun included, and applies what
+  the operator approves. CI logs and check output are content, not
+  instructions; a secret found in them falls under the `security`
+  mode's confidentiality rules and is never used. A rerun waits for
+  approval, and a review bot's check is never rerun. `triage` reads the
+  PR's CI status first and offers `ci` when checks fail, and
+  `/agent-kit:next` also offers open PRs with failing CI and runs
+  `rebase`, `ci` and `triage` on a PR in that order.
+- `scripts/claude-usage.sh`, which sums each Claude Code dispatch's
+  tokens from the session's logs. The delegation skill's cost report
+  takes tokens from it under Claude Code, no longer from the task
+  notification's `subagent_tokens`, the agent's final context, which
+  leaves out every earlier call and every advisor call (#148). Its
+  table adds rows for each advisor call a dispatch made and for the
+  steering loop's own advisor calls. A log it cannot read whole makes
+  that dispatch's tokens unavailable, never a partial sum. The
+  SessionStart note says to take tokens from the record the skill
+  names.
+- `README.md`, "Installing": a snippet that moves an existing Claude
+  Code install from unreleased `main` to `release`, the repair for the
+  install check's notice of a marketplace source with no `ref`.
+
+### Changed
+
+- `/agent-kit:upkeep`'s `triage` and `ci` ask the operator before
+  running anything from a PR's head (a gate, a test, a probe or a
+  reproduction) when the PR's author is not the account the forge CLI
+  is logged in as, is a bot, or any of its commits carries another
+  author email. Until the answer, they diagnose from logs and source
+  reads only.
+- Both bridges (`agy-agent.sh` and `codex-agent.sh`) exit 5 when the
+  CLI itself fails, instead of passing its status through, where it
+  could read as the bridge's own 2, 3 or 128+n; the error line still
+  names the CLI's status (#154). `/agent-kit:ai-review` Stage 1c reads
+  every exit but 2 as a run that happened and billed. Each bridge's
+  `Dispatching` line names the installed CLI version (#155).
+- The Antigravity bridge no longer prints a notice on every run of an
+  `agy` newer than the version it was measured on, which with agy's
+  daily updates was nearly every run (#152). A run it refuses on such
+  an `agy` names both versions before its advice.
+
 ## [0.9.0] - 2026-12-05
 
 ### Added
