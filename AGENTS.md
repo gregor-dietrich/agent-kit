@@ -154,10 +154,17 @@ that can break silently.
   that passed on a strictly clean tree; pre-push skips that HEAD while
   the tree stays unchanged. A run that records nothing says why.
 - `claude plugin validate .` — after any manifest, hook, skill or agent
-  change. Expected warnings: the two missing `author` fields, the root
-  `CLAUDE.md` not being plugin context (it is this repository's), and
-  the plugin-directory check's `ICON_MISSING`. It checks the manifest,
-  not which role file a session loads: to confirm that, dispatch a role
+  change. CI runs it too, after `make test`, with the CLI version
+  `.gitea/validate-plugin/package.json` pins; `make gate` and the git
+  hooks do not. CI fails on any error, and unless the warnings are
+  exactly those `check.py` in that directory lists, the only list of
+  them. To hold a local run to that list, pipe
+  `claude plugin validate --json .` into
+  `python3 .gitea/validate-plugin/check.py`. To bump the pin, edit the
+  version, run `npm install --package-lock-only` in that directory with
+  `--registry=https://registry.npmjs.org/`, and update the list where the
+  new CLI words a warning differently. The CLI checks the manifest, not
+  which role file a session loads: to confirm that, dispatch a role
   with a probe that calls no tools and read `message.model` from its
   task-output transcript. Probe a role whose two files resolve to
   different models: an `inherit` that resolves to the role's Claude pin
