@@ -91,8 +91,9 @@ def _entry(config: Path) -> dict[str, Any]:
 def _git_source(entry: dict[str, Any]) -> dict[str, Any]:
     """The entry's source when it is a git source, else ``{}``."""
     source = entry.get("source")
-    ok = isinstance(source, dict) and source.get("source") == "git"
-    return source if ok else {}
+    if isinstance(source, dict) and source.get("source") == "git":
+        return source
+    return {}
 
 
 def in_claude_code(payload: dict[str, Any], config: Path) -> bool:

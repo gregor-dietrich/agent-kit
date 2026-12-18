@@ -10,6 +10,9 @@ dev = [
     # devkit's check-python requires it; with dependencies = [], make
     # audit has nothing to audit, and the dev group is never audited.
     "pip-audit>=2.10.1",
+    # Its wheel holds the whole checker. lint-types runs that with node, never
+    # the pyright command, which downloads a node where PATH has none.
+    "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.2",
@@ -54,6 +57,14 @@ src = [".", "hooks"]
 
 [tool.ruff.lint]
 extend-select = ["E501"]
+
+# tests/test_makefile.py pins these three: pyright exits 0 on a missing
+# folder and on a setting it does not know.
+[tool.pyright]
+include = ["hooks", "scripts"]
+typeCheckingMode = "standard"
+# The floor, hook_lib.FLOOR.
+pythonVersion = "3.10"
 
 [tool.vulture]
 paths = ["hooks", "scripts", "tests"]

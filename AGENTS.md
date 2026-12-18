@@ -138,9 +138,12 @@ that can break silently.
   under the PATH's bash too where that is another one; elsewhere that
   leg is not generated and one skipped test says why, so CI, on Linux,
   does not run it (#37).
-- `make lint` — `lint-repo`, then ruff (80 columns, E501 included;
-  target py310, the hooks' floor, and py313 for `tests/`), vulture,
-  and devkit's anchored-match and copy-paste gates (`devkit.toml`).
+- `make lint` — `lint-repo`, then this project's `lint-types`: pyright
+  in standard mode over `hooks/` and `scripts/*.py` against 3.10, the
+  hooks' floor, pinned in `uv.lock` and run with the PATH's node. Then
+  ruff (80 columns, E501 included; target py310, and py313 for
+  `tests/`), vulture, and devkit's anchored-match and copy-paste gates
+  (`devkit.toml`).
   CI runs `make lint` and `make test`; `make gate` and pre-push run
   `lint-repo test` only, so run `make lint` before pushing.
   `make format` applies ruff.

@@ -405,9 +405,10 @@ Change a hook only with its tests.
 ## Developing
 
 See [AGENTS.md](AGENTS.md). `make lint` runs devkit's repository gates,
-shellcheck, ruff, vulture and devkit's Python gates; `make test` runs
-the suite under a coverage floor. Both first sync a uv-locked `.venv`,
-installing the pinned uv hash-verified when devkit's cache lacks it.
+shellcheck, pyright, ruff, vulture and devkit's Python gates; `make test`
+runs the suite under a coverage floor. Both first sync a uv-locked
+`.venv`, installing the pinned uv hash-verified when devkit's cache lacks
+it.
 CI runs both. Every `make` target fetches the pinned devkit on first
 use, which needs forge access.
 
