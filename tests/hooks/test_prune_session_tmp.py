@@ -21,6 +21,7 @@ import prune_session_tmp as pst
 
 _OLD = time.time() - 30 * 86400
 _CUTOFF = time.time() - pst.MAX_AGE_DAYS * 86400
+_TMP = "/tmp"  # noqa: S108 - the sweep fallback root, only compared
 _IDS = [f"{n:08x}-abcd-4ef0-8abc-0123456789ab" for n in range(3)]
 _TEMP_ROOTS = pst.temp_roots  # the real one, however often patched
 
@@ -152,14 +153,14 @@ def test_the_registry_defaults_to_the_home_config_dir(
     ("env", "bases"),
     [
         ({"CLAUDE_CODE_TMPDIR": "/c", "TMPDIR": "/t"}, ["/c"]),
-        ({"CLAUDE_CODE_TMPDIR": "", "TMPDIR": "/t/"}, ["/t", "/tmp"]),
-        ({"TMPDIR": "", "TMP": "/m", "TEMP": "/e"}, ["/m", "/tmp"]),
-        ({"TEMP": "/e"}, ["/e", "/tmp"]),
-        ({"TMPDIR": "/a/b/../c"}, ["/a/c", "/tmp"]),
-        ({"TMPDIR": "/tmp/"}, ["/tmp"]),
-        ({"CLAUDE_CODE_TMPDIR": "/tmp", "TMPDIR": "/t"}, ["/tmp"]),
+        ({"CLAUDE_CODE_TMPDIR": "", "TMPDIR": "/t/"}, ["/t", _TMP]),
+        ({"TMPDIR": "", "TMP": "/m", "TEMP": "/e"}, ["/m", _TMP]),
+        ({"TEMP": "/e"}, ["/e", _TMP]),
+        ({"TMPDIR": "/a/b/../c"}, ["/a/c", _TMP]),
+        ({"TMPDIR": f"{_TMP}/"}, [_TMP]),
+        ({"CLAUDE_CODE_TMPDIR": _TMP, "TMPDIR": "/t"}, [_TMP]),
         ({"CLAUDE_CODE_TMPDIR": "rel", "TMPDIR": "/t"}, ["rel"]),
-        ({}, ["/tmp"]),
+        ({}, [_TMP]),
     ],
 )
 def test_the_candidate_roots_resolve_in_sweep_order(

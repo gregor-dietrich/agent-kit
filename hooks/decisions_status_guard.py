@@ -39,9 +39,10 @@ comments and tags, entities, invisible format characters, compatibility
 forms and markup around the value resolved), and a blocked move in either
 view is denied. A value with any non-ASCII letter is neither Proposed nor
 Accepted but held like Accepted, in a count of its own: one may be neither
-added nor removed. Look-alike letters from another script (Cyrillic А in
-``Аccepted``) render as Accepted, and the stdlib has no confusables table
-to read them by, so refusing them costs only a re-spelling.
+added nor removed. Look-alike letters from another script (a Cyrillic A,
+U+0410, in place of the first letter of ``Accepted``) render as Accepted,
+and the stdlib has no confusables table to read them by, so refusing them
+costs only a re-spelling.
 
 A no-op in a repository that keeps no decisions log: an edit is vetted only
 when the file it targets already exists. The guarded path is matched

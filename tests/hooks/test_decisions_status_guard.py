@@ -652,11 +652,15 @@ def test_a_flip_hidden_behind_markup_is_denied(
 
 
 # --- status values: non-ASCII letters are held like Accepted ---------------
-# Cyrillic А (U+0410), Cyrillic е (U+0435) and Greek Α (U+0391) render as
+# Cyrillic A (U+0410), Cyrillic e (U+0435) and Greek A (U+0391) render as
 # Latin letters; without a confusables table the guard cannot read such a
 # value, so no edit may add or remove one.
 
-_LOOK_ALIKES = ["Аccepted", "Acceptеd", "Αccepted"]
+_LOOK_ALIKES = [
+    "\N{CYRILLIC CAPITAL LETTER A}ccepted",
+    "Accept\N{CYRILLIC SMALL LETTER IE}d",
+    "\N{GREEK CAPITAL LETTER ALPHA}ccepted",
+]
 
 
 @pytest.mark.parametrize("value", _LOOK_ALIKES)
@@ -698,9 +702,12 @@ def test_removing_a_look_alike_value_is_denied(tmp_path: Path) -> None:
     # Demoting a value that renders as Accepted to Proposed loses no marker
     # the guard can name, so the non-ASCII count's loss is what denies it.
     doc = _decisions_file(
-        tmp_path, _DOC.replace("Status:** Accepted", "Status:** Аccepted")
+        tmp_path,
+        _DOC.replace("Status:** Accepted", f"Status:** {_LOOK_ALIKES[0]}"),
     )
-    payload = _edit(doc, "**Status:** Аccepted", "**Status:** Proposed")
+    payload = _edit(
+        doc, f"**Status:** {_LOOK_ALIKES[0]}", "**Status:** Proposed"
+    )
     assert _denied(payload)
 
 
@@ -708,7 +715,8 @@ def test_prose_edit_beside_a_look_alike_value_is_allowed(
     tmp_path: Path,
 ) -> None:
     doc = _decisions_file(
-        tmp_path, _DOC.replace("Status:** Accepted", "Status:** Аccepted")
+        tmp_path,
+        _DOC.replace("Status:** Accepted", f"Status:** {_LOOK_ALIKES[0]}"),
     )
     assert not _denied(_edit(doc, "settled one.", "settled, and why."))
 

@@ -23,12 +23,12 @@ _ROOT = Path(__file__).resolve().parents[2]
 _HOOK = _ROOT / "hooks" / "pipe-status-guard.sh"
 
 
-def _run_hook(command: str, shell: str = "/bin/zsh") -> str:
-    return run_bash_hook(_HOOK, command, SHELL=shell)
+def _run_hook(command: str, login_shell: str = "/bin/zsh") -> str:
+    return run_bash_hook(_HOOK, command, SHELL=login_shell)
 
 
-def _denied(command: str, shell: str = "/bin/zsh") -> bool:
-    return '"permissionDecision": "deny"' in _run_hook(command, shell)
+def _denied(command: str, login_shell: str = "/bin/zsh") -> bool:
+    return '"permissionDecision": "deny"' in _run_hook(command, login_shell)
 
 
 # --- a gate's status read through a pass-through filter ---------------------
@@ -171,8 +171,8 @@ def test_grep_predicate_is_allowed() -> None:
 def test_pipefail_is_allowed_in_both_shells() -> None:
     # `set -o pipefail` means the same thing in bash and zsh.
     cmd = "set -o pipefail; make test | tail -5"
-    assert not _denied(cmd, shell="/bin/zsh")
-    assert not _denied(cmd, shell="/bin/bash")
+    assert not _denied(cmd, login_shell="/bin/zsh")
+    assert not _denied(cmd, login_shell="/bin/bash")
 
 
 def test_mentioning_pipefail_is_not_opting_into_it() -> None:
@@ -185,12 +185,12 @@ def test_mentioning_pipefail_is_not_opting_into_it() -> None:
         "make test | tail -5 # pipefail",
     ):
         for shell in ("/bin/zsh", "/bin/bash"):
-            assert _denied(cmd, shell=shell), (cmd, shell)
+            assert _denied(cmd, login_shell=shell), (cmd, shell)
 
 
 def test_zsh_options_that_turn_pipefail_off_are_denied() -> None:
     for cmd in ("setopt no_pipe_fail", "unsetopt pipefail"):
-        assert _denied(f"{cmd}; make test | tail -5", shell="/bin/zsh")
+        assert _denied(f"{cmd}; make test | tail -5", login_shell="/bin/zsh")
 
 
 def test_set_option_clusters_and_scopes_opt_into_pipefail() -> None:
@@ -203,7 +203,7 @@ def test_set_option_clusters_and_scopes_opt_into_pipefail() -> None:
         "set -o pipefail\nmake test | tail -5",
     ):
         for shell in ("/bin/zsh", "/bin/bash"):
-            assert not _denied(cmd, shell=shell), (cmd, shell)
+            assert not _denied(cmd, login_shell=shell), (cmd, shell)
 
 
 def test_set_forms_that_still_enable_pipefail_are_allowed() -> None:
@@ -216,7 +216,7 @@ def test_set_forms_that_still_enable_pipefail_are_allowed() -> None:
         'set -o pipefail; echo "a\nb"\nmake test | tail -5',
     ):
         for shell in ("/bin/zsh", "/bin/bash"):
-            assert not _denied(cmd, shell=shell), (cmd, shell)
+            assert not _denied(cmd, login_shell=shell), (cmd, shell)
 
 
 def test_set_forms_that_leave_pipefail_off_are_denied() -> None:
@@ -230,19 +230,21 @@ def test_set_forms_that_leave_pipefail_off_are_denied() -> None:
         'echo "a\nb"\nmake test | tail -5',
     ):
         for shell in ("/bin/zsh", "/bin/bash"):
-            assert _denied(cmd, shell=shell), (cmd, shell)
+            assert _denied(cmd, login_shell=shell), (cmd, shell)
 
 
 def test_setopt_is_not_a_bash_builtin() -> None:
-    assert _denied("setopt pipefail; make test | tail -5", shell="/bin/bash")
+    assert _denied(
+        "setopt pipefail; make test | tail -5", login_shell="/bin/bash"
+    )
 
 
 def test_pipefail_opt_out_is_order_blind_by_decision() -> None:
     # Deliberate: any qualifying segment anywhere opts the whole command
     # out, even one that runs after the pipeline.
     cmd = "make test | tail -5; set -o pipefail"
-    assert not _denied(cmd, shell="/bin/zsh")
-    assert not _denied(cmd, shell="/bin/bash")
+    assert not _denied(cmd, login_shell="/bin/zsh")
+    assert not _denied(cmd, login_shell="/bin/bash")
 
 
 # --- the pipe-status array is spelled differently per shell -----------------
@@ -254,13 +256,13 @@ def test_pipefail_opt_out_is_order_blind_by_decision() -> None:
 
 def test_zsh_array_is_allowed_under_zsh() -> None:
     assert not _denied(
-        'make test | tail -5; echo "${pipestatus[1]}"', shell="/bin/zsh"
+        'make test | tail -5; echo "${pipestatus[1]}"', login_shell="/bin/zsh"
     )
 
 
 def test_bash_array_is_allowed_under_bash() -> None:
     assert not _denied(
-        'make test | tail -5; echo "${PIPESTATUS[0]}"', shell="/bin/bash"
+        'make test | tail -5; echo "${PIPESTATUS[0]}"', login_shell="/bin/bash"
     )
 
 
@@ -268,13 +270,13 @@ def test_bash_array_under_zsh_is_denied() -> None:
     # The regression: this exact shape printed an empty PW_EXIT= during the
     # a review, and the guard's first version waved it through.
     assert _denied(
-        'make test | tail -5; echo "${PIPESTATUS[0]}"', shell="/bin/zsh"
+        'make test | tail -5; echo "${PIPESTATUS[0]}"', login_shell="/bin/zsh"
     )
 
 
 def test_zsh_array_under_bash_is_denied() -> None:
     assert _denied(
-        'make test | tail -5; echo "${pipestatus[1]}"', shell="/bin/bash"
+        'make test | tail -5; echo "${pipestatus[1]}"', login_shell="/bin/bash"
     )
 
 
@@ -283,14 +285,14 @@ def test_zsh_braceless_subscript_is_allowed_under_zsh() -> None:
     # fully correct check that the guard denied — the worst kind of miss,
     # since the denial pointed at the form already being used.
     assert not _denied(
-        'make test | tail -5; echo "rc=$pipestatus[1]"', shell="/bin/zsh"
+        'make test | tail -5; echo "rc=$pipestatus[1]"', login_shell="/bin/zsh"
     )
 
 
 def test_zsh_braceless_subscript_is_denied_under_bash() -> None:
     # bash has no lowercase `pipestatus` at all, braces or not.
     assert _denied(
-        'make test | tail -5; echo "rc=$pipestatus[1]"', shell="/bin/bash"
+        'make test | tail -5; echo "rc=$pipestatus[1]"', login_shell="/bin/bash"
     )
 
 
@@ -298,10 +300,11 @@ def test_reading_the_whole_array_is_allowed() -> None:
     # `$pipestatus` / `${PIPESTATUS[@]}` print every segment's status —
     # a genuine read, not a bare mention of the name.
     assert not _denied(
-        'make test | tail -5; echo "all=$pipestatus"', shell="/bin/zsh"
+        'make test | tail -5; echo "all=$pipestatus"', login_shell="/bin/zsh"
     )
     assert not _denied(
-        'make test | tail -5; echo "all=${PIPESTATUS[@]}"', shell="/bin/bash"
+        'make test | tail -5; echo "all=${PIPESTATUS[@]}"',
+        login_shell="/bin/bash",
     )
 
 
@@ -309,14 +312,16 @@ def test_zsh_setopt_spelling_of_pipefail_is_allowed() -> None:
     # zsh option names ignore case and underscores, so `setopt PIPE_FAIL`
     # is the same request as `set -o pipefail` and must not be denied.
     for cmd in ("setopt PIPE_FAIL", "setopt pipe_fail", "setopt pipefail"):
-        assert not _denied(f"{cmd}; make test | tail -5", shell="/bin/zsh")
+        assert not _denied(
+            f"{cmd}; make test | tail -5", login_shell="/bin/zsh"
+        )
 
 
 def test_explicitly_invoking_the_other_shell_is_allowed() -> None:
     # `bash -c '… ${PIPESTATUS[0]}'` really does run under bash.
     assert not _denied(
         "bash -c 'make test | tail -5; echo \"${PIPESTATUS[0]}\"'",
-        shell="/bin/zsh",
+        login_shell="/bin/zsh",
     )
 
 
@@ -324,13 +329,14 @@ def test_unknown_shell_disables_the_array_arm() -> None:
     # Fail open on a shell we have no spelling for; the pass-through rule
     # below is shell-agnostic and still applies.
     assert not _denied(
-        'make test | tail -5; echo "${PIPESTATUS[0]}"', shell="/usr/bin/fish"
+        'make test | tail -5; echo "${PIPESTATUS[0]}"',
+        login_shell="/usr/bin/fish",
     )
 
 
 def test_naming_the_array_without_dereferencing_is_not_a_claim() -> None:
     # A grep pattern mentioning PIPESTATUS is not an attempt to check it.
-    assert not _denied("grep -rn PIPESTATUS scripts/", shell="/bin/zsh")
+    assert not _denied("grep -rn PIPESTATUS scripts/", login_shell="/bin/zsh")
 
 
 def test_redirect_then_check_is_allowed() -> None:

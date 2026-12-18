@@ -56,7 +56,30 @@ per-file-target-version = { "tests/**" = "py313" }
 src = [".", "hooks"]
 
 [tool.ruff.lint]
-extend-select = ["E501"]
+select = [
+    "E",
+    "F",
+    "W",
+    "I",
+    "UP",
+    "B",
+    "SIM",
+    "RUF",
+    "S",
+    "G",
+    "LOG",
+    "TID252",
+    "PLW1514",
+]
+# For PLW1514, a preview rule: an open() without encoding= follows the
+# locale. explicit-preview-rules keeps every other preview rule out.
+preview = true
+explicit-preview-rules = true
+
+[tool.ruff.lint.per-file-ignores]
+# pytest asserts (S101), and each subprocess runs an argument list the test
+# itself builds (S603), naming git, make or bash as found on PATH (S607).
+"tests/**" = ["S101", "S603", "S607"]
 
 # tests/test_makefile.py pins these three: pyright exits 0 on a missing
 # folder and on a setting it does not know.

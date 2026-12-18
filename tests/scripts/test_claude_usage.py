@@ -657,7 +657,7 @@ def test_a_cut_off_call_without_iterations_is_refused_not_under_counted(
 
 # --- nothing from a log is echoed ---------------------------------------------
 
-_SECRET = "SECRET-TEXT-9f3"
+_SECRET = "SECRET-TEXT-9f3"  # noqa: S105 - made-up, looked for
 
 
 def _injected() -> list[tuple[str, list[object]]]:
