@@ -15,12 +15,13 @@ accounts for every file in its scope.
 2. **Ask.** Each Stage 1 prompt carries its file list and asks for a
    **Coverage** list: one line per file read in full, as
    `<number of its last line> <path>`, the number as the read showed it,
-   never from a count. A file read in part, or only searched, is left off.
+   never from a count. A shell read shows numbers with `nl -ba`. A file read
+   in part, or only searched, is left off.
 3. **Compare.** A report without the list is asked for it first. For each
    dispatch, compare its list with `wc -l` over its files; a difference of 1
    is a match, as `wc -l` counts newlines, not lines. A file missing or off
    by more goes out again once: all such files of the run in one dispatch,
-   before Stage 2. One still missing is reported as not read in full.
+   before Stage 2. One that fails again is reported as not read in full.
 4. **Report.** The report states "N of M files read to the last line", M
    being the assigned files, and lists those not read in full and those not
    assigned. The check shows that the reviewer reached a file's end, not

@@ -75,11 +75,12 @@ Before any text is posted, scan it for:
 - an `Authorization`, `Cookie` or `Set-Cookie` header with its value;
 - a private key block.
 
-Code, a variable or a placeholder is no hit. On a hit, take the value out
-before posting, and tell the operator where the secret is and what kind it
-is, without repeating it. A live one has to be revoked or rotated, which is
-the operator's act. The tea guard denies the common forms in the `tea`
-writes it reads; for every other write, this scan is the only check.
+A variable, a call or a placeholder in place of the value is no hit. On a
+hit, take the value out before posting, and tell the operator where the
+secret is and what kind it is, without repeating it. A live one has to be
+revoked or rotated, which is the operator's act. The tea guard denies the
+common forms in the `tea` writes it reads; for every other write, this scan
+is the only check.
 
 ## Mark each finding novel or instance
 
@@ -102,7 +103,8 @@ subagent's diff inside an implementation session) MUST NOT record
 outside its loop — no PR comment, no `novel`/`instance` marks; its
 findings are acted on in-session, or dropped on a ground under "What may
 be dropped". One exception: a finding about code **outside** the diff
-being verified is still reported and triaged so it is not lost.
+being verified is still reported and triaged so it is not lost. The
+credential scan is no such duty: it binds every post, in any session.
 
 ## Settled decisions are not findings
 

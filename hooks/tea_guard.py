@@ -23,29 +23,30 @@ prefix, a private key block, an ``Authorization``, ``Cookie`` or
 or ``key`` set to a value of 16 or more characters) is denied too; the
 reason names the kind and never the value. ``tea issues create|edit`` is
 read for credentials only: nothing else about an issue write is checked,
-text the guard cannot read included. Text holding a ``$`` or a backtick
-outside a quoted heredoc is denied even where the shell would leave it
-literal in a comment or PR write; ``hook_lib.unreadable`` holds the rule
-and its scope (every argument of a guarded write here).
+text the guard cannot read included. In a comment or PR write, text holding
+a ``$`` or a backtick outside a quoted heredoc is denied even where the
+shell would leave it literal; ``hook_lib.unreadable`` holds the rule and its
+scope (every argument of such a write here).
 
 Accepted limits: a credential value under 16 characters, without a digit
 near its start, or with other punctuation in its first 16 characters; a
-bare token without a listed prefix, Gitea's own included; and a value in
-another spelling (a table cell, ``:=``, a URL's password) all pass. ``gh``
-and ``glab`` writes are not read, because their body files and API calls
-would have to be read or refused. The guard catches ordinary posting, not a
-determined bypass, and each rule added to its shell reading is one more
-place for it to disagree with the shell. Not seen: a ``tea`` call inside an
-inner shell (``bash -c '...'``), in backticks, as the condition of ``if``,
-``while`` or ``until``, or behind a wrapper the shared prefix list lacks
-(``timeout 30 tea ...``); ``eval``; a shell function's body; a command
-word, group or subcommand built from a variable (``tea "$g" 5 ...``);
-brace expansion; a quoted redirect operator passed as an argument of its
-own; a command that does not tokenize at all; text piped into a comment
-that also has a body argument; and ``tea api`` calls, which are not read,
-so a request body sent to an issue or comment endpoint passes unchecked (no
-shipped skill sends one, and the ``ci`` mode's ``tea api -X POST`` reruns
-carry no body). Commit messages are the commit guard's (commit_guard.py).
+bare token without a listed prefix, Gitea's own included; and a value on
+the line after its name or in another spelling (a table cell, ``=>``, a
+URL's password) all pass. ``gh`` and ``glab`` writes are not read, because
+their body files and API calls would have to be read or refused. The guard
+catches ordinary posting, not a determined bypass, and each rule added to
+its shell reading is one more place for it to disagree with the shell. Not
+seen: a ``tea`` call inside an inner shell (``bash -c '...'``), in
+backticks, as the condition of ``if``, ``while`` or ``until``, or behind a
+wrapper the shared prefix list lacks (``timeout 30 tea ...``); ``eval``; a
+shell function's body; a command word, group or subcommand built from a
+variable (``tea "$g" 5 ...``); brace expansion; a quoted redirect operator
+passed as an argument of its own; a command that does not tokenize at all;
+text piped into a comment that also has a body argument; and ``tea api``
+calls, which are not read, so a request body sent to an issue or comment
+endpoint passes unchecked (no shipped skill sends one, and the ``ci``
+mode's ``tea api -X POST`` reruns carry no body). Commit messages are the
+commit guard's (commit_guard.py).
 
 Behavior is pinned by tests/hooks/test_tea_guard.py and, for the text
 forms it shares with the commit guard, tests/hooks/test_text_forms.py — a
@@ -69,7 +70,6 @@ from hook_lib import (
     unreadable,
 )
 
-READ_SUBCOMMANDS = {"issue", "issues", "pull", "pulls", "pr"}
 # Flags that consume the following token as a value; their value must not
 # be mistaken for the positional index (``tea issues --output json 256``).
 # An unknown value-flag only fails open: its value reads as a non-numeric
@@ -96,11 +96,12 @@ VALUE_FLAGS = {
 }
 COMMENT_GROUPS = {"comments", "comment", "c"}
 PULL_GROUPS = {"pulls", "pull", "pr"}
+ISSUE_GROUPS = {"issues", "issue", "i"}
+READ_SUBCOMMANDS = ISSUE_GROUPS | PULL_GROUPS
 # The comment subcommands that post no text.
 COMMENT_READS = {"list", "ls", "delete", "rm"}
 PULL_GUARDED = {"approve", "lgtm", "a", "reject", "reply", "merge", "m"}
 PULL_ADMITTING = {"create", "c", "edit", "e"}
-ISSUE_GROUPS = {"issues", "issue", "i"}
 ISSUE_WRITES = {"create", "c", "edit", "e"}
 DESCRIPTION_FLAGS = {"-d", "--description"}
 DESCRIPTION_PREFIXES = ("-d=", "--description=")
@@ -111,7 +112,7 @@ _CLOSES_LINE = re.compile(r"^[ \t]*Closes #\d+[ \t]*$", re.MULTILINE)
 # code a review quotes (`token=secrets.token_urlsafe(32)`) is denied. Every
 # run is bounded, as in hook_lib's CLOSING_KEYWORD: a pattern that
 # backtracks past the hook timeout lets the call through.
-_SEP = r"[ \t*\"'`]{0,4}[=:][ \t*\"'`]{0,4}"
+_SEP = r"[ \t*\"'`]{0,16}[=:][ \t*\"'`]{0,16}"
 _VALUE = r"(?=[\w+/=%.-]{0,64}\d)[\w+/=%.-]{16}"
 CREDENTIALS = {
     "a token": re.compile(
@@ -120,7 +121,7 @@ CREDENTIALS = {
     ),
     "a private key": re.compile(r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY"),
     "an Authorization or Cookie header": re.compile(
-        rf"\b(?:Authorization{_SEP}(?:[A-Za-z]{{1,20}}[ \t]{{1,4}})?"
+        rf"(?:Authorization{_SEP}(?:[A-Za-z]{{1,20}}[ \t]{{1,4}})?"
         rf"|Cookie{_SEP}[^\r\n]{{0,200}}?=){_VALUE}",
         re.IGNORECASE,
     ),
@@ -138,15 +139,13 @@ _KEYWORD_MSG = (
 )
 _EXPANSION_MSG = (
     "The tea guard cannot read what this call would post: an argument "
-    "holds a shell expansion ({found!r}), so it cannot be checked. Write "
-    "every argument literally. "
+    "holds a shell expansion ({found!r}). Write every argument literally. "
     "For text with '$', backticks or several lines, use a quoted heredoc: "
     "tea comment <n> \"$(cat <<'EOF' ... EOF)\"."
 )
 _FILE_MSG = (
     "The tea guard cannot read a description that comes from "
-    "--description-file, so it cannot be checked. Pass the text with "
-    "--description, as a quoted "
+    "--description-file. Pass the text with --description, as a quoted "
     "heredoc if it is long: --description \"$(cat <<'EOF' ... EOF)\"."
 )
 _NO_BODY_MSG = (

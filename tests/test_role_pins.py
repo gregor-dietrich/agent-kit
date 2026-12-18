@@ -1272,13 +1272,15 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/ai-review/SKILL.md",
-            "Both `deep` modes assign each file to one dispatch and check what"
-            " was read",
+            "Both `deep` modes assign each reviewable file to one dispatch and"
+            " check what was read"
+            " (`<base>/references/verification-and-fixes.md`,"
+            ' "Deep coverage")',
             id="deep-modes-check-coverage",
         ),
         pytest.param(
             "skills/ai-review/SKILL.md",
-            "with the request for a **Coverage** list",
+            'with the request for a **Coverage** list, "Deep coverage"',
             id="deep-prompts-ask-for-coverage",
         ),
         pytest.param(

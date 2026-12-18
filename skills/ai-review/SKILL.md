@@ -156,9 +156,9 @@ Dispatch count depends on mode (`auto` has already resolved to `quick` or
   by the user before any dispatch fires — this is the largest spend this
   skill can make.
 
-Both `deep` modes assign each file to one dispatch and check what was read
-(`<base>/references/verification-and-fixes.md`, "Deep coverage"): read that
-before enumerating the subsystems.
+Both `deep` modes assign each reviewable file to one dispatch and check what
+was read (`<base>/references/verification-and-fixes.md`, "Deep coverage"):
+read that before enumerating the subsystems.
 
 Each Stage 1 prompt MUST embed:
 

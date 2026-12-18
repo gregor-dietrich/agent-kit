@@ -118,8 +118,8 @@ def unreadable(tok: str) -> str | None:
     ``restore_heredocs``, so a quoted heredoc's body is never checked.
 
     Scope is deliberate and differs by guard: which tokens a guard passes
-    is its own choice. The tea guard passes every argument of a write it
-    guards, because it reads every argument as text it may post. The commit
+    is its own choice. The tea guard passes every argument of a comment or
+    PR write, because it reads every argument as text it may post. The commit
     guard passes only its message values, because git records no other
     argument in the message and a variable one (``git merge "$branch"``)
     must pass. A variable argument can therefore still supply ``-m``
@@ -137,7 +137,7 @@ SHELL_WORDS = {"{", "}", "!", "then", "do", "else"}
 _REDIRECT = re.compile(r"[<>&|]+")
 # `$(cat <<'EOF' ... EOF)`, the one readable multi-line body form. An
 # unquoted delimiter matches too, so its body leaves the text and cannot
-# unbalance the quotes around it; it is then denied as an expansion.
+# unbalance the quotes around it; `unreadable` then finds an expansion.
 _HEREDOC_SUB = re.compile(
     r"\$\(\s*cat\s+<<-?\s*(['\"]?)([\w-]+)\1[ \t]*\n"
     r"(?:(.*?)\n)?[ \t]*\2\s*\)",

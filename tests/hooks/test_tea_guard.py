@@ -35,6 +35,7 @@ def _denied(command: str) -> bool:
 
 def test_issue_read_without_comments_is_denied() -> None:
     assert _denied("tea issues 256")
+    assert _denied("tea i 256")
 
 
 def test_issue_json_read_without_comments_is_denied() -> None:
@@ -59,7 +60,7 @@ def test_pr_read_with_comments_is_allowed() -> None:
     assert not _denied("tea pr 288 --comments --output json")
 
 
-# --- what neither rule covers -----------------------------------------------
+# --- what no rule denies ----------------------------------------------------
 
 
 def test_writes_without_a_keyword_are_allowed() -> None:
@@ -270,24 +271,20 @@ _HDR = "an Authorization or Cookie header"
             _V16,
         ),
         (f'tea comment 5 "leaked {_TOKEN} here"', _TOK, _V16),
-        (f'tea comment 5 "github_pat_{_V16}"', _TOK, _V16),
-        (f'tea comment 5 "xoxb-{_V16}"', _TOK, _V16),
-        (f'tea comment 5 "ghs_{_V16}"', _TOK, _V16),
-        # a value's alphabet, a long run before its first digit, and the
-        # most separator characters the pattern allows
-        (
-            f'tea comment 5 "token={_V16[:6]}+{_V16[6:11]}/{_V16[11:]}"',
-            _VAL,
-            _V16,
-        ),
-        (f'tea comment 5 "token={_V16[:6]}%{_V16[7:]}"', _VAL, _V16),
-        (f'tea comment 5 "token={_V16[:6]}={_V16[7:]}"', _VAL, _V16),
+        (f'tea comment 5 "see:\n{_KEY}"', "a private key", _KEY),
+        # each character beside letters and digits that a value may hold
+        (f'tea comment 5 "token=+{_V16}"', _VAL, _V16),
+        (f'tea comment 5 "token=/{_V16}"', _VAL, _V16),
+        (f'tea comment 5 "token=%{_V16}"', _VAL, _V16),
+        (f'tea comment 5 "token=={_V16}"', _VAL, _V16),
+        (f'tea comment 5 "token=-{_V16}"', _VAL, _V16),
+        (f'tea comment 5 "sk-ab-{_V16}"', _TOK, _V16),
+        # a long run before the first digit, and the widest separator
         (f'tea comment 5 "token=abcdefghijklmnopqrstuvwxyz{_V16}"', _VAL, _V16),
-        (f'tea comment 5 "token:    {_V16}"', _VAL, _V16),
-        # case, and a header name
+        (f'tea comment 5 "token:{" " * 16}{_V16}"', _VAL, _V16),
+        # case
         (f'tea comment 5 "authorization: bearer {_V16}"', _HDR, _V16),
         (f'tea comment 5 "cookie: a=b; session={_V16}"', _HDR, _V16),
-        (f'tea comment 5 "see:\n{_KEY}"', "a private key", _KEY),
         # the ways in
         (
             _HEREDOC.format(delim="'EOF'", body=f"see\nsk-{_V16}\nthere"),
@@ -319,7 +316,7 @@ def test_a_credential_is_denied(command: str, kind: str, planted: str) -> None:
 @pytest.mark.parametrize(
     "prefix",
     ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "sk-"]
-    + ["xoxa-", "xoxb-", "xoxp-"],
+    + ["xoxb-", "xoxc-", "xoxd-", "xoxp-"],
 )
 def test_every_token_prefix_is_denied(prefix: str) -> None:
     assert _TOK in _reason(f'tea comment 5 "{prefix}{_V16}"')
@@ -350,6 +347,7 @@ def test_a_credential_is_denied_through_the_antigravity_payload() -> None:
         'tea comment 5 "existingSecret: my-chart-secret-name-prod"',
         'tea comment 5 "token: YOUR_API_TOKEN_HERE"',
         'tea comment 5 "class sk-circle-fold-rotate-large"',
+        'tea comment 5 "Set-Cookie: id=abc; Path=/account/settings/profile"',
         # a prefix inside a word
         'tea comment 5 "see task-assignment-list-view-2024-plan"',
         # other punctuation within the first 16 characters
@@ -358,7 +356,6 @@ def test_a_credential_is_denied_through_the_antigravity_payload() -> None:
         'tea comment 5 "key:\n/home/user/.ssh/id_ed25519_work"',
         # a value of 15 characters
         f'tea comment 5 "token={_V16[:15]}"',
-        'tea comment 5 "Set-Cookie: id=abc; Path=/"',
         # a value that opens like a variable or a placeholder
         _HEREDOC.format(
             delim="'EOF'", body=f"token: ${{{{ secrets.{_V16} }}}}"
@@ -372,7 +369,6 @@ def test_a_credential_is_denied_through_the_antigravity_payload() -> None:
         "tea issues create -t T -d 'fixes #3'",
         'tea issues create -t T -d "cost in $5, see `x`"',
         "tea issues edit 5 --description-file body.md",
-        'tea issues create --title "x"',
     ],
 )
 def test_text_without_a_credential_is_allowed(command: str) -> None:
