@@ -33,7 +33,7 @@ setup that grows the way the original did.**
 | `hooks/pipe_status_guard.py` | Denies reading a gate's exit status through a pipe (`make test \| tail`), and a `$?` read after a command substitution in the same command (`echo "$(date) rc=$?"`) | Any repository, either shell; gate list covers make, pytest, Maven, Gradle, npm/pnpm, cargo, go and more |
 | `hooks/tea_guard.py` | Denies a `tea` single issue/PR read without `--comments`, and a `tea` comment or PR write that carries a closing or reopen keyword before `#N` or text it cannot read (admits `Closes #N` lines in a PR description) | Gitea/`tea` only; silent everywhere else |
 | `hooks/commit_guard.py` | Denies a `git commit` or `git merge` whose message carries a closing or reopen keyword before `#N`, or whose message it cannot read | Any repository; silent on commands that are not a commit or merge |
-| `hooks/decisions_status_guard.py` | An agent may draft and amend decisions-log entries but not ratify, de-ratify or delete them | Repositories with a `docs/decisions.md` in the format below; a no-op elsewhere |
+| `hooks/decisions_status_guard.py` | An agent may draft and amend decisions-log entries but not ratify, de-ratify or delete them | Repositories with a `docs/decisions.md` in the format below; a no-op elsewhere; without Python 3.10 or newer it refuses every file edit |
 | `hooks/prune_session_tmp.py` | At Claude Code and Codex session start (`hooks/hooks.json`; not registered in Antigravity's root `hooks.json`), in a detached background child, removes Claude Code session temp dirs untouched for 4 days from the `claude-<uid>` roots the module's docstring lists, never the current session or one that Claude Code's session registry, in the config dir the hook sees, lists as running when the sweep starts. Tracks Claude Code internals as of 2.1.310 on Linux and 2.1.332 on macOS: if the layout moves it stops pruning silently, and if the registry moves, other running sessions are kept only by the 4-day age | Linux, macOS; inert below Python 3.10 |
 | `hooks/install_check.py` | At Claude Code session start, reports a declaration or project-scope install record for the session's directory, a marketplace source with no `ref`, and a marketplace clone on another branch than its `ref`; silent otherwise, and where that directory's `.claude/settings.json` is a profile's user settings. Reads Claude Code internals as of 2.1.336: a moved file or key silences it, except a `ref` renamed to another key, which reads as none | Claude Code only (no Codex counterpart, #140); quiet under Codex, not registered in Antigravity's root `hooks.json`; inert below Python 3.10 |
 | `hooks/hook_lib.py` | Shared plumbing: payload parse, deny envelope, shell tokenizer, the closing-keyword and expansion patterns, git subcommand reading, Claude, Codex and Antigravity path resolution | Internal |
@@ -244,12 +244,13 @@ each guard refuses every call that reaches it, with a message naming the
 floor, rather than crashing and so letting everything through. The pruner
 and the install check, SessionStart hooks with no call to refuse, exit
 quietly and do nothing, so under that `python3` they are inert.
-With no `python3` on `PATH` at all, each guard likewise refuses every call
-that reaches it, from bash and with a message saying so; since the
-decisions guard cannot tell a call it should refuse without Python, it
-refuses every file edit then. The pruner and the install check stay
-inert, and Antigravity gets no session context; Claude Code and Codex
-still do.
+With no `python3` on `PATH` at all, each guard refuses calls the same way,
+from bash, and Antigravity gets no session context; Claude Code and Codex
+still do. Either way every file edit and most shell commands are refused,
+so repair it outside the session: install Python, and restart the client if
+its `PATH` changed. A `python3` that is on `PATH` but cannot run the hooks
+(older than 3.8, macOS's stub without the Command Line Tools, a broken shim)
+still lets every call through.
 
 ### Cross-family review bridges (opt-in)
 

@@ -515,11 +515,12 @@ def deny(reason: str) -> NoReturn:
 # evaluated when their def runs: under 3.9 importing this module raised, the
 # hook crashed, and a crashed PreToolUse hook fails OPEN — every guard
 # allowed. `from __future__ import annotations` defers them, so the import
-# reaches this check on any 3.7+; the check, placed before the first def of
+# reaches this check on any 3.8+; the check, placed before the first def of
 # a hook's own, is what each entry point hits instead. A payload it cannot
-# read still passes, as everywhere, and so does a SessionStart hook's, which
+# read still passes, and so does a SessionStart hook's, which
 # has no tool call to refuse. A missing python3 is denied from bash by
-# deny-without-python3.sh, whose literal floor must move with FLOOR.
+# deny-without-python3.sh, which holds its own copy of the floor, the
+# envelopes and the client markers.
 FLOOR = (3, 10)
 if sys.version_info < FLOOR:
     _floor_payload = read_payload()
@@ -530,9 +531,10 @@ if sys.version_info < FLOOR:
         sys.exit(0)
     deny(
         f"agent-kit's hooks need Python {FLOOR[0]}.{FLOOR[1]} or newer, but "
-        f"python3 here is {sys.version.split()[0]} ({sys.executable}). Put "
-        "a newer python3 first on PATH; until then this guard refuses each "
-        "call that reaches it rather than letting it through unchecked."
+        f"python3 here is {sys.version.split()[0]} ({sys.executable}). Ask "
+        "the user to put a newer python3 first on PATH; until then this "
+        "guard refuses each call that reaches it rather than letting it "
+        "through unchecked."
     )
 
 

@@ -25,6 +25,12 @@ _ROOT = Path(__file__).resolve().parents[2]
 _HOOKS: dict[str, list[dict[str, Any]]] = json.loads(
     (_ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8")
 )["hooks"]
+_CODEX_PAYLOADS: dict[str, Any] = json.loads(
+    (_ROOT / "tests/hooks/fixtures/codex_hook_payloads.json").read_text(
+        encoding="utf-8"
+    )
+)
+_FLOOR_TEXT = f"need Python {hook_lib.FLOOR[0]}.{hook_lib.FLOOR[1]} or newer"
 # Both clients expand ${CLAUDE_PLUGIN_ROOT} (Codex sets it for compatibility
 # alongside its own PLUGIN_ROOT), so it is the one spelling that serves both.
 _COMMAND = re.compile(r'^"\$\{CLAUDE_PLUGIN_ROOT\}/hooks/([\w.-]+)"$')
@@ -83,6 +89,38 @@ def test_the_guards_are_wired_to_the_tools_they_guard() -> None:
     }
 
 
+# What each Bash guard must deny, and what its prefilter hands on to Python.
+_PROBE_COMMANDS = {
+    "pipe-status-guard.sh": "make test | tail -5",
+    "tea-guard.sh": "tea issues 1",
+    "commit-guard.sh": "git commit -m 'Fixes #1'",
+}
+
+
+def _deny_envelope(kind: str, reason: str) -> dict[str, Any]:
+    """The deny envelope hook_lib.deny() prints for *kind*'s client."""
+    if kind == "agy":
+        return {"decision": "deny", "reason": reason}
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }
+
+
+def _checked_reason(kind: str, out: dict[str, Any]) -> str:
+    """The reason of *out*, which must be the whole deny envelope of *kind*."""
+    reason: str = (
+        out["reason"]
+        if kind == "agy"
+        else out["hookSpecificOutput"]["permissionDecisionReason"]
+    )
+    assert out == _deny_envelope(kind, reason), out
+    return reason
+
+
 def _probe(matcher: str, script: str, root: Path) -> dict[str, Any]:
     """A payload the registered guard must deny, run from *root*."""
     log = root / "docs" / "decisions.md"
@@ -96,15 +134,10 @@ def _probe(matcher: str, script: str, root: Path) -> dict[str, Any]:
                 "new_string": "**Status:** Accepted",
             },
         }
-    command = {
-        "pipe-status-guard.sh": "make test | tail -5",
-        "tea-guard.sh": "tea issues 1",
-        "commit-guard.sh": "git commit -m 'Fixes #1'",
-    }[script]
     return {
         "cwd": str(root),
         "tool_name": "Bash",
-        "tool_input": {"command": command},
+        "tool_input": {"command": _PROBE_COMMANDS[script]},
     }
 
 
@@ -115,11 +148,11 @@ def _run_guard_proc(
     command: str,
     run_cwd: Path,
     root: Path,
-    payload: dict[str, Any],
+    payload: dict[str, Any] | str,
     path_prefix: Path | None = None,
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Run *command* on *payload* in a prepared repo under *root*."""
+    """Run *command* on *payload* (raw text as is) in a repo under *root*."""
     (root / ".git").mkdir()
     (root / "docs").mkdir()
     (root / "docs" / "decisions.md").write_text(
@@ -132,7 +165,7 @@ def _run_guard_proc(
         ["sh", "-c", command],
         cwd=run_cwd,
         env=env,
-        input=json.dumps(payload),
+        input=payload if isinstance(payload, str) else json.dumps(payload),
         capture_output=True,
         text=True,
         check=False,
@@ -162,8 +195,8 @@ def _run_guard(
     root: Path,
     path_prefix: Path | None = None,
     extra_env: dict[str, str] | None = None,
-) -> dict[str, Any]:
-    """Run a registered guard on its probe; return its decision envelope.
+) -> str:
+    """Run a registered guard on its probe; return its denial's reason.
 
     Expanded and run through a shell the way the clients invoke it.
     *path_prefix* goes first on PATH, so its ``python3`` is the one the
@@ -177,9 +210,7 @@ def _run_guard(
         path_prefix=path_prefix,
         extra_env={"CLAUDE_PLUGIN_ROOT": str(_ROOT), **(extra_env or {})},
     )
-    decision: dict[str, Any] = raw["hookSpecificOutput"]
-    assert decision["permissionDecision"] == "deny", decision
-    return decision
+    return _checked_reason("claude", raw)
 
 
 @pytest.mark.parametrize(("event", "matcher", "command"), _GUARDS)
@@ -223,12 +254,9 @@ def test_the_registered_command_holds_the_python_floor(
     # not under this venv's. Below the floor a guard cannot even import,
     # and a crash fails open, so each must deny naming the floor; at the
     # floor each must reach its own verdict, which keeps the floor honest.
-    floor = f"need Python {hook_lib.FLOOR[0]}.{hook_lib.FLOOR[1]} or newer"
-    reason = _run_guard(matcher, command, tmp_path, python3_dir(version))[
-        "permissionDecisionReason"
-    ]
+    reason = _run_guard(matcher, command, tmp_path, python3_dir(version))
     below = tuple(map(int, version.split("."))) < hook_lib.FLOOR
-    assert (floor in reason) == below, reason
+    assert (_FLOOR_TEXT in reason) == below, reason
 
 
 # Run under the floor interpreter: prints every import in a ``*.py`` directly
@@ -453,12 +481,6 @@ def test_the_pruner_holds_the_python_floor(
 
 # --- the install check -------------------------------------------------------
 
-_CODEX_SESSION: dict[str, Any] = json.loads(
-    (_ROOT / "tests/hooks/fixtures/codex_hook_payloads.json").read_text(
-        encoding="utf-8"
-    )
-)["SessionStart"]
-
 
 def _run_install_check(
     base: Path,
@@ -517,7 +539,7 @@ def _run_install_check(
         env=env,
         input=json.dumps(
             {
-                **_CODEX_SESSION,
+                **_CODEX_PAYLOADS["SessionStart"],
                 "cwd": str(repo),
                 "transcript_path": str(
                     transcript or config / "projects" / "-p" / "s.jsonl"
@@ -601,6 +623,14 @@ def _agy_registrations() -> list[tuple[str, str, str]]:
     return out
 
 
+def _agy_registered(name: str) -> str:
+    """The one registered Antigravity command that runs hooks/*name*."""
+    [command] = [
+        c for _, _, c in _agy_registrations() if _agy_script(c).name == name
+    ]
+    return command
+
+
 def _agy_script(command: str) -> Path:
     match = _AGY_COMMAND.fullmatch(command)
     assert match, f"not a relative plugin-root hook command: {command}"
@@ -662,11 +692,7 @@ def _agy_probe(script: str, root: Path) -> dict[str, Any]:
                 },
             },
         }
-    command = {
-        "pipe-status-guard.sh": "make test | tail -5",
-        "tea-guard.sh": "tea issues 1",
-        "commit-guard.sh": "git commit -m 'Fixes #1'",
-    }[script]
+    command = _PROBE_COMMANDS[script]
     return {
         "hookEventName": "PreToolUse",
         "conversationId": "0000",
@@ -683,9 +709,9 @@ def _run_agy_guard(
     root: Path,
     path_prefix: Path | None = None,
     extra_env: dict[str, str] | None = None,
-) -> dict[str, Any]:
+) -> str:
     # Antigravity runs plugin hooks with cwd = <plugin-root>.
-    decision = _run_guard_cmd(
+    out = _run_guard_cmd(
         command,
         _ROOT,
         root,
@@ -693,8 +719,7 @@ def _run_agy_guard(
         path_prefix=path_prefix,
         extra_env=extra_env,
     )
-    assert decision["decision"] == "deny", decision
-    return decision
+    return _checked_reason("agy", out)
 
 
 @pytest.mark.parametrize(("event", "matcher", "command"), _AGY_GUARDS)
@@ -728,18 +753,13 @@ def test_antigravity_registered_command_holds_the_python_floor(
     tmp_path: Path,
     python3_dir: Callable[[str], Path],
 ) -> None:
-    floor = f"need Python {hook_lib.FLOOR[0]}.{hook_lib.FLOOR[1]} or newer"
-    reason = _run_agy_guard(command, tmp_path, python3_dir(version))["reason"]
+    reason = _run_agy_guard(command, tmp_path, python3_dir(version))
     below = tuple(map(int, version.split("."))) < hook_lib.FLOOR
-    assert (floor in reason) == below, reason
+    assert (_FLOOR_TEXT in reason) == below, reason
 
 
 def test_antigravity_session_context_emits_inject_steps() -> None:
-    [command] = [
-        c
-        for ev, _, c in _agy_registrations()
-        if ev == "SessionStart" and _agy_script(c).name == "session-context.sh"
-    ]
+    command = _agy_registered("session-context.sh")
     result = subprocess.run(
         ["sh", "-c", command],
         cwd=_ROOT,
@@ -832,22 +852,17 @@ def test_antigravity_session_start_below_floor_exits_quietly(
 
 # --- no python3 on PATH ------------------------------------------------------
 
-_CODEX_PAYLOADS: dict[str, Any] = json.loads(
-    (_ROOT / "tests/hooks/fixtures/codex_hook_payloads.json").read_text(
-        encoding="utf-8"
-    )
-)
+# "claude" is the hooks/hooks.json registration, which Codex shares.
 _REGISTERED_GUARDS = [("claude", c) for _, _, c in _GUARDS] + [
     ("agy", c) for _, _, c in _AGY_GUARDS
 ]
-_FLOOR_TEXT = f"need Python {hook_lib.FLOOR[0]}.{hook_lib.FLOOR[1]} or newer"
 
 
 @pytest.fixture
 def no_python3(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A directory to be the whole PATH: what the wrappers need, no python3."""
     path = tmp_path_factory.mktemp("no-python3")
-    for tool in ("sh", "bash", "env", "cat", "dirname"):
+    for tool in ("sh", "bash", "cat", "dirname"):
         found = shutil.which(tool)
         assert found, tool
         (path / tool).symlink_to(found)
@@ -857,13 +872,6 @@ def no_python3(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def _script_of(kind: str, command: str) -> str:
     return (_script if kind == "claude" else _agy_script)(command).name
-
-
-def _bash_command(kind: str, script: str, root: Path) -> str:
-    """The command the guard's probe carries, which its prefilter passes."""
-    if kind == "claude":
-        return str(_probe("", script, root)["tool_input"]["command"])
-    return str(_agy_probe(script, root)["toolCall"]["args"]["CommandLine"])
 
 
 def _with_command(kind: str, command: str) -> dict[str, Any]:
@@ -886,7 +894,7 @@ def _payloads(kind: str, script: str, root: Path) -> list[dict[str, Any]]:
             _probe("", script, root)
             if kind == "claude"
             else _agy_probe(script, root),
-            _with_command(kind, _bash_command(kind, script, root)),
+            _with_command(kind, _PROBE_COMMANDS[script]),
         ]
     if kind == "claude":
         return [
@@ -913,14 +921,9 @@ def _run_no_python3(
     )
 
 
-def _deny_reason(kind: str, stdout: str) -> str:
-    out = json.loads(stdout)
-    if kind == "agy":
-        assert out["decision"] == "deny", out
-        return str(out["reason"])
-    decision = out["hookSpecificOutput"]
-    assert decision["permissionDecision"] == "deny", out
-    return str(decision["permissionDecisionReason"])
+def _deny_reason(kind: str, result: subprocess.CompletedProcess[str]) -> str:
+    assert result.returncode == 0, result.stderr
+    return _checked_reason(kind, json.loads(result.stdout))
 
 
 @pytest.mark.parametrize(("kind", "command"), _REGISTERED_GUARDS)
@@ -935,8 +938,7 @@ def test_a_guard_denies_without_python3(
         root = tmp_path / str(i)
         root.mkdir()
         result = _run_no_python3(kind, command, root, payload, no_python3)
-        assert result.returncode == 0, result.stderr
-        reason = _deny_reason(kind, result.stdout)
+        reason = _deny_reason(kind, result)
         assert _FLOOR_TEXT in reason, reason
         assert "no python3" in reason, reason
 
@@ -949,7 +951,7 @@ def test_a_guard_denies_without_python3(
         if _script_of(k, c) != "decisions-status-guard.sh"
     ],
 )
-def test_a_bash_guard_lets_a_command_its_prefilter_passes_through(
+def test_a_bash_guard_is_silent_on_what_its_prefilter_drops(
     kind: str, command: str, tmp_path: Path, no_python3: Path
 ) -> None:
     result = _run_no_python3(
@@ -962,7 +964,8 @@ def test_a_bash_guard_lets_a_command_its_prefilter_passes_through(
 def test_the_decisions_guard_denies_a_huge_payload_without_python3(
     kind: str, tmp_path: Path, no_python3: Path
 ) -> None:
-    # Over any argv limit: the payload must never travel as an argument.
+    # Over Linux's 128 KiB limit for one argument: the payload must never
+    # travel as one.
     command = next(
         c
         for k, c in _REGISTERED_GUARDS
@@ -978,20 +981,57 @@ def test_the_decisions_guard_denies_a_huge_payload_without_python3(
         payload = json.loads(json.dumps(_AGY_PAYLOADS["PreToolUse:write_file"]))
         payload["toolCall"]["args"]["Content"] = big
     result = _run_no_python3(kind, command, tmp_path, payload, no_python3)
-    assert result.returncode == 0, result.stderr
-    assert _FLOOR_TEXT in _deny_reason(kind, result.stdout)
+    assert _FLOOR_TEXT in _deny_reason(kind, result)
 
 
-def test_a_quoted_marker_in_a_claude_payload_gets_the_claude_envelope(
-    tmp_path: Path, no_python3: Path
+@pytest.mark.parametrize(
+    ("payload", "kind"),
+    [
+        ({"hookEventName": "PreToolUse"}, "agy"),
+        ({"conversationId": "0"}, "agy"),
+        ({"toolCall": {}}, "agy"),
+        (
+            {
+                "tool_name": "Edit",
+                "tool_input": {"old_string": "toolCall", "new_string": "x"},
+            },
+            "claude",
+        ),
+        ({"tool_name": "Write", "cwd": '/tmp/"conversationId'}, "claude"),
+        (
+            {
+                "tool_name": "Edit",
+                "tool_input": {"new_string": '"hookEventName"'},
+            },
+            "claude",
+        ),
+        ("not JSON at all, and still not allowed through", "claude"),
+    ],
+    ids=[
+        "hookEventName",
+        "conversationId",
+        "toolCall",
+        "value-is-the-word",
+        "value-ends-in-the-word",
+        "value-quotes-the-word",
+        "not-json",
+    ],
+)
+def test_the_envelope_follows_the_clients_keys_without_python3(
+    payload: dict[str, Any] | str, kind: str, tmp_path: Path, no_python3: Path
 ) -> None:
-    # Inside a JSON string the quotes are escaped, so the Antigravity marker
-    # must not match them.
-    command = _registered("tea-guard.sh")
-    payload = _with_command("claude", 'tea issues 1 "hookEventName"')
-    result = _run_no_python3("claude", command, tmp_path, payload, no_python3)
-    assert result.returncode == 0, result.stderr
-    assert _FLOOR_TEXT in _deny_reason("claude", result.stdout)
+    # Only a key marks Antigravity's payload; a string value can equal or
+    # end in the bare word, whose delimiting quote then matches, but a value
+    # is never followed by a colon. Text that is no JSON at all is denied
+    # too, with the Claude/Codex envelope: bash cannot parse it.
+    result = _run_no_python3(
+        "claude",
+        _registered("decisions-status-guard.sh"),
+        tmp_path,
+        payload,
+        no_python3,
+    )
+    assert _FLOOR_TEXT in _deny_reason(kind, result)
 
 
 def test_the_pruner_exits_quietly_without_python3(
@@ -1018,12 +1058,7 @@ def test_session_context_without_python3(
         command, cwd = _registered("session-context.sh"), tmp_path
         payload = _CODEX_PAYLOADS["SessionStart"]
     else:
-        [command] = [
-            c
-            for ev, _, c in _agy_registrations()
-            if ev == "SessionStart"
-            and _agy_script(c).name == "session-context.sh"
-        ]
+        command = _agy_registered("session-context.sh")
         cwd, payload = _ROOT, _AGY_PAYLOADS["SessionStart"]
     result = subprocess.run(
         ["sh", "-c", command],

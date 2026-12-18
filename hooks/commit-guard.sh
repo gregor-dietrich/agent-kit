@@ -3,13 +3,11 @@
 # git merge message must not carry a closing or reopen keyword before an
 # issue reference, nor be one the guard cannot read) lives in
 # commit_guard.py, pinned by tests/hooks/test_commit_guard.py and
-# tests/hooks/test_text_forms.py. This wrapper only keeps the hot path
+# tests/hooks/test_text_forms.py. This wrapper keeps the hot path
 # cheap: commands that do not mention git together with commit or merge —
 # the vast majority — exit here without paying an interpreter spawn.
 # Conservative by construction: any mention at all falls through to the
 # real tokenizing checks in Python.
-# Without python3 on PATH it denies instead, from bash
-# (deny-without-python3.sh), whatever the prefilter passed on.
 # Python starts with `-E -s`, so the session's Python environment cannot
 # crash the guard open (AGENTS.md, "Rules").
 
