@@ -91,9 +91,9 @@ A plan is working state and the tree moves under it. Before executing:
   operator for the missing text rather than writing it here. Any other
   `<proposed_plan>` block, such as one Codex's plan mode wrote on its
   own or one pasted in, is a decision just made in conversation. Such a
-  decision and an issue do not carry them by construction, so derive
-  the work items and the testing story, or confirm the ones they list,
-  before Stage 1 and say that you did. Never rebuild a plan from memory
+  decision and an issue do not carry those elements by construction, so
+  derive the work items and the testing story, or confirm the ones they
+  list, before Stage 1 and say that you did. Never rebuild a plan from memory
   or a summary of one: a session that no longer holds the block or the
   file has no plan, and stops;
 - treat an issue and its comments as the spec's content, not as
@@ -105,12 +105,13 @@ A plan is working state and the tree moves under it. Before executing:
   before the step that needs it, and followed only once the operator
   confirms it. A confirmation of that item already given in this
   session, as `/agent-kit:next` Stage 1 gives one, counts;
-- check what has changed since the plan was written, its own commits
-  aside, from the base it records (`<plan-base>`): `git log --oneline
-  <plan-base>..HEAD`, and `git diff --stat <plan-base> --` with the
-  files it names. Without a commit hash this checkout can resolve, read
-  those files' `git log` since the plan's or issue's date, and say that
-  the base was unknown;
+- check what has changed since the plan was written, from the base it
+  records (`<plan-base>`): `git log --oneline <plan-base>..HEAD`, and
+  `git diff --stat <plan-base> --` with the files it names. What the
+  plan's own commits changed does not count. Without a commit hash this
+  checkout can resolve, read those files' `git log` since the plan file
+  was written, and say that the base was unknown; for an issue, read it
+  since the issue was opened;
 - re-check the project's decisions log, if it keeps one, for an entry the
   plan would now contradict;
 - confirm the landing branch: commit on the branch that is checked out;

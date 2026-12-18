@@ -323,7 +323,7 @@ as a PR comment with the tracker CLI **before** acting on any of it.
 The comment names the branch the review ran against, its HEAD and its
 `<merge-base>` (`agent-kit:delegation`, "The policy"), so a PR retargeted
 after review visibly has none for its new base. For a set Stage 2 skipped
-(`quick`, the fix pass), it says that no adversarial verification ran.
+(`quick`, the fix pass), it says that no adversarial verification ran on it.
 Proposed follow-up issues are proposed to the user — never filed
 unprompted. That bar is about **writing to the tracker**, not about fixing
 code: a small out-of-diff fix is applied and reported, not proposed.

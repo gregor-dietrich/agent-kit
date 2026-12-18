@@ -229,9 +229,10 @@ GATES = {
     "ctest",
     "ninja",
 }
-# Asked only about itself, a listed gate runs nothing. Not for a script:
-# `x.sh --help` may ignore the flag and run the gate.
-INFO_ARGS = (["--version"], ["--help"])
+# Asked only about itself, a listed gate runs nothing; the tokenizer hands
+# over a redirected stderr as arguments. Not for a script: `x.sh --help` may
+# ignore the flag and run the gate.
+INFO_ARGS = re.compile(r"--(?:version|help)(?: 2 >&? \S+)?")
 # git subcommands that run a gate in a clone that installs git hooks
 # (pre-commit running the lint gate, pre-push the test gate), where a
 # refusal is only visible in the exit status — so `git push … | tail`
@@ -328,7 +329,7 @@ def _is_gate(name: str, raw: str, args: list[str]) -> bool:
     if name == "git":
         return git_subcommand(args)[0] in GIT_GATE_SUBCOMMANDS
     return (
-        (name in GATES and args not in INFO_ARGS)
+        (name in GATES and not INFO_ARGS.fullmatch(" ".join(args)))
         or name.endswith(".sh")
         or bool(GATE_PATH.fullmatch(raw))
     )

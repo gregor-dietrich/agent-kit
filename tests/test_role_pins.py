@@ -695,7 +695,8 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/plan-create/SKILL.md",
-            "where `git check-ignore -q .plans/<slug>.md` exits 1, add",
+            "add `.plans/` to the file "
+            "`git rev-parse --git-path info/exclude` names",
             id="plans-ignored-without-a-tracked-change",
         ),
         pytest.param(

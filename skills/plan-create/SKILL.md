@@ -201,9 +201,9 @@ there is one (`42.md`) and a short kebab-case name otherwise. A plan is
 working state, not a repo artifact that goes stale the moment the work
 lands, and not a tracker mutation, so it is never committed. Before the
 first write there, where `git check-ignore -q .plans/<slug>.md` exits 1,
-add `/.plans/` to the file `git rev-parse --git-path info/exclude` names:
-no tracked file changes, and a content search still finds the plan, which
-a `.gitignore` inside `.plans/` would hide.
+add `.plans/` to the file `git rev-parse --git-path info/exclude` names:
+no tracked file changes, and a search of `.plans/` still finds the plan,
+which a `.gitignore` inside it would hide.
 
 That choice has one cost, and `/agent-kit:plan-run` pays it rather than
 ignoring it: the plan is invisible to review, so the implementing PR
