@@ -518,7 +518,8 @@ def deny(reason: str) -> NoReturn:
 # reaches this check on any 3.7+; the check, placed before the first def of
 # a hook's own, is what each entry point hits instead. A payload it cannot
 # read still passes, as everywhere, and so does a SessionStart hook's, which
-# has no tool call to refuse.
+# has no tool call to refuse. A missing python3 is denied from bash by
+# deny-without-python3.sh, whose literal floor must move with FLOOR.
 FLOOR = (3, 10)
 if sys.version_info < FLOOR:
     _floor_payload = read_payload()

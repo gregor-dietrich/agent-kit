@@ -15,6 +15,8 @@ fi
 
 case "$input" in
 *'"hookEventName"'* | *'"conversationId"'*)
+	# The envelope needs Python; without it Antigravity gets no context.
+	command -v python3 >/dev/null || exit 0
 	# -I keeps the working directory and PYTHONPATH off the import path, so
 	# no json.py there runs in place of the stdlib's.
 	printf '%s' "$input" | python3 -I -c '

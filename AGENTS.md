@@ -35,6 +35,14 @@ that can break silently.
   code stays within `hook_lib.FLOOR` (3.10); below it every guard denies,
   naming the floor, and the pruner and the install check, SessionStart
   hooks with no call to refuse, exit quietly.
+  With no python3 on PATH each guard wrapper denies from bash instead
+  (`hooks/deny-without-python3.sh`, sourced), whatever its prefilter
+  passes on; the decisions guard has no prefilter, so it denies every
+  file edit. The pruner and the install check exit quietly then too, and so
+  does the session context hook under Antigravity, the one client whose
+  envelope needs Python. This is the one exception to "never block a call
+  you cannot read": without an interpreter the wrapper cannot parse the
+  payload, so a malformed one is denied as well.
   A call a guard _has_ read, that targets what it protects but whose
   effect it cannot model (a patch it cannot simulate, an Edit whose
   `old_string` it cannot locate), is denied: passing it is the bypass.

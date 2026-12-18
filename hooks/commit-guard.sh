@@ -8,6 +8,8 @@
 # the vast majority — exit here without paying an interpreter spawn.
 # Conservative by construction: any mention at all falls through to the
 # real tokenizing checks in Python.
+# Without python3 on PATH it denies instead, from bash
+# (deny-without-python3.sh), whatever the prefilter passed on.
 # Python starts with `-E -s`, so the session's Python environment cannot
 # crash the guard open (AGENTS.md, "Rules").
 
@@ -24,5 +26,9 @@ case "$input" in
 *) exit 0 ;;
 esac
 
+dir=$(dirname "${BASH_SOURCE[0]}")
+# shellcheck source=hooks/deny-without-python3.sh
+command -v python3 >/dev/null || . "$dir/deny-without-python3.sh" "$input"
+
 printf '%s' "$input" |
-	python3 -E -s "$(dirname "${BASH_SOURCE[0]}")/commit_guard.py"
+	python3 -E -s "$dir/commit_guard.py"

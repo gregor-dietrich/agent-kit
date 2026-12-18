@@ -244,6 +244,12 @@ each guard refuses every call that reaches it, with a message naming the
 floor, rather than crashing and so letting everything through. The pruner
 and the install check, SessionStart hooks with no call to refuse, exit
 quietly and do nothing, so under that `python3` they are inert.
+With no `python3` on `PATH` at all, each guard likewise refuses every call
+that reaches it, from bash and with a message saying so; since the
+decisions guard cannot tell a call it should refuse without Python, it
+refuses every file edit then. The pruner and the install check stay
+inert, and Antigravity gets no session context; Claude Code and Codex
+still do.
 
 ### Cross-family review bridges (opt-in)
 
