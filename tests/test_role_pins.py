@@ -1240,25 +1240,34 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/review-triage/SKILL.md",
-            "Before a comment, a reply or a PR description is posted, scan its"
-            " text for:",
+            "Before any text is posted, scan it for:",
             id="posted-text-is-scanned-for-credentials",
         ),
         pytest.param(
             "skills/review-triage/SKILL.md",
-            "On a hit, do not post: tell the operator where in the draft it"
-            " stands and what kind it is, without repeating it.",
+            "On a hit, take the value out before posting, and tell the"
+            " operator where the secret is and what kind it is, without"
+            " repeating it.",
             id="a-credential-hit-is-not-posted",
         ),
         pytest.param(
+            "skills/review-triage/SKILL.md",
+            "The post names only the kind of a secret the change under review"
+            " did not add: its file and line go to the operator in the session",
+            id="a-live-secret-is-not-located-in-a-post",
+        ),
+        pytest.param(
             "skills/ai-review/SKILL.md",
-            "Scan it for credentials before it is posted (review-triage,",
+            "Before it is posted, scan the comment for credentials, and keep"
+            " out the location of one the change did not add (review-triage,"
+            ' "Record the findings where they outlive the session").',
             id="ai-review-scans-its-comment",
         ),
         pytest.param(
             "skills/upkeep/SKILL.md",
-            "Each text is scanned for credentials before it is posted"
-            " (`agent-kit:review-triage`,",
+            "Each text is scanned for credentials before it is proposed"
+            ' (`agent-kit:review-triage`, "Record the findings where they'
+            ' outlive the session").',
             id="upkeep-scans-its-forge-writes",
         ),
         pytest.param(
@@ -1276,6 +1285,11 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             "skills/ai-review/references/verification-and-fixes.md",
             "give each file to exactly one dispatch",
             id="deep-coverage-assigns-each-file-once",
+        ),
+        pytest.param(
+            "skills/ai-review/references/verification-and-fixes.md",
+            "the number as the read showed it, never from a count",
+            id="deep-coverage-number-comes-from-reading",
         ),
         pytest.param(
             "skills/ai-review/references/verification-and-fixes.md",

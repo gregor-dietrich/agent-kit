@@ -59,24 +59,27 @@ the next reviewer's context gathering finds it. The in-session reply
 still reports the findings; the PR comment is the durable copy, not a
 substitute.
 
-**A credential never goes with them.** A posted text is copied into
-notification mail, so deleting it later does not take a secret back. A
-finding about a secret names the file, the line and the kind of secret,
-never the value, not even partly redacted. Before a comment, a reply or a
-PR description is posted, scan its text for:
+**No posted text holds a credential.** It is copied into notification mail,
+so deleting it later does not take a secret back. A finding about a secret
+names the file, the line and the kind of secret, never the value, not even
+partly redacted. The post names only the kind of a secret the change under
+review did not add: its file and line go to the operator in the session,
+since it may be live and a public post would lead everyone to it.
+`/agent-kit:upkeep`'s `security` and `ci` modes post no location at all.
+Before any text is posted, scan it for:
 
-- a token prefix (`ghp_`, `gho_`, `github_pat_`, `glpat-`, `sk-`, `xox`)
-  with the token after it;
+- a token with a known prefix (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`,
+  `github_pat_`, `glpat-`, `sk-`, `xox`);
 - `token`, `secret`, `password` or `key`, then `=` or `:` and a value of 16
   or more characters;
 - an `Authorization`, `Cookie` or `Set-Cookie` header with its value;
 - a private key block.
 
-On a hit, do not post: tell the operator where in the draft it stands and
-what kind it is, without repeating it. A live one has to be revoked or
-rotated, which is the operator's act. The tea guard denies these shapes in
-the `tea` comment and PR writes it reads; with `gh`, `glab` or `tea api`,
-this scan is the only check.
+Code, a variable or a placeholder is no hit. On a hit, take the value out
+before posting, and tell the operator where the secret is and what kind it
+is, without repeating it. A live one has to be revoked or rotated, which is
+the operator's act. The tea guard denies the common forms in the `tea`
+writes it reads; for every other write, this scan is the only check.
 
 ## Mark each finding novel or instance
 

@@ -329,8 +329,9 @@ The comment names the branch the review ran against, its HEAD and its
 `<merge-base>` (`agent-kit:delegation`, "The policy"), so a PR retargeted
 after review visibly has none for its new base. For a set Stage 2 skipped
 (`quick`, the fix pass), it says that no adversarial verification ran on it.
-Scan it for credentials before it is posted (review-triage, "Record the
-findings where they outlive the session").
+Before it is posted, scan the comment for credentials, and keep out the
+location of one the change did not add (review-triage, "Record the findings
+where they outlive the session").
 Proposed follow-up issues are proposed to the user — never filed
 unprompted. That bar is about **writing to the tracker**, not about fixing
 code: a small out-of-diff fix is applied and reported, not proposed.

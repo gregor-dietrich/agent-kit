@@ -49,7 +49,7 @@ skills for the rest.
   tracker holds it now, keeping every part: `/agent-kit:plan-run`, Stage
   4), a changed advisory: each is proposed and waits for the operator's
   approval, which covers the writes it names and no others. Each text is
-  scanned for credentials before it is posted (`agent-kit:review-triage`,
+  scanned for credentials before it is proposed (`agent-kit:review-triage`,
   "Record the findings where they outlive the session"). None adds a
   closing keyword before an issue reference (`/agent-kit:next`, "What the
   invocation asks for"); an edited description keeps the deliberate line
