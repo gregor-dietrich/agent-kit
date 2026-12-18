@@ -1,4 +1,5 @@
-# One job: the lint gates, then the tests.
+# One job: the lint gates, the tests, then `claude plugin validate`, which
+# only CI runs as a gate.
 # `make lint` syncs .venv from uv.lock first, through lint-shell,
 # installing the pinned uv hash-verified when devkit's cache lacks it.
 # Actions are pinned by commit SHA; the comment names the tag it resolved
@@ -13,6 +14,8 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # act_runner only logs this limit and enforces a step's, so the long
+    # steps repeat it.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,7 +55,9 @@ jobs:
           key: wheels-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('uv.lock') }}
           restore-keys: wheels-${{ runner.os }}-${{ runner.arch }}-
       - run: make lint
+        timeout-minutes: 20
       - run: make test
+        timeout-minutes: 20
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.wheels.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -60,3 +65,35 @@ jobs:
             ~/.cache/pip
             ~/.cache/uv
           key: ${{ steps.wheels.outputs.cache-primary-key }}
+      # The CLI is a 165 MB download, so it is cached as the wheels are, under
+      # the same save rule. npm ci holds a cached package to the lockfile's
+      # hash as well. No restore-keys: another version's entry is no use. The
+      # pin is the platform package: without its install script, which npm ci
+      # skips here, @anthropic-ai/claude-code has no binary to run.
+      - id: claude-cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/claude-cli
+          key: claude-cli-${{ hashFiles('.gitea/validate-plugin/package-lock.json') }}
+      # On an export of the commit: the CLI looks at 20000 entries at most,
+      # ignored ones included, and .venv and .test-python hold more.
+      - name: Validate the plugin
+        timeout-minutes: 20
+        shell: bash
+        env:
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" # no telemetry from CI
+        run: |
+          set -euo pipefail
+          cli=$(mktemp -d)
+          tree=$(mktemp -d)
+          git archive HEAD | tar -x -C "$tree"
+          cp .gitea/validate-plugin/package*.json "$cli"
+          npm ci --prefix "$cli" --cache ~/.cache/claude-cli --ignore-scripts --no-audit --no-fund
+          cd "$tree"
+          "$cli/node_modules/@anthropic-ai/claude-code-linux-x64/claude" plugin validate --json . |
+            python3 -I .gitea/validate-plugin/check.py
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.claude-cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/claude-cli
+          key: ${{ steps.claude-cli.outputs.cache-primary-key }}

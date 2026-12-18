@@ -162,6 +162,8 @@ def test_claude_and_antigravity_role_bodies_stay_identical() -> None:
         claude_front = _frontmatter(claude_path)
         for key in ("name", "description"):
             assert claude_front[key] == agy_front[key], (role, key)
+        # A client names the role by this, not by its file.
+        assert claude_front["name"] == role
 
 
 def test_only_the_reviewer_carries_bridge_pins() -> None:

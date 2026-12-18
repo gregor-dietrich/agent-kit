@@ -434,8 +434,8 @@ from the manifests and is signed with a dedicated SSH release key
      summarizing user-facing changes since the last release, with what
      "Versioning" asks of a minor or major entry (no `## [Unreleased]`
      section; ordinary PRs never edit `CHANGELOG.md`);
-   - passes `make lint`, `make gate`, `claude plugin validate .` and
-     `agy plugin validate .`.
+   - passes `make lint`, `make gate`, `agy plugin validate .` and CI,
+     which runs `claude plugin validate`.
 3. Merge the release pull request to `main` with no other pull request
    landing between it and tagging. The forge merges fast-forward only,
    so the pull request's commits land as they are and the tag goes on
