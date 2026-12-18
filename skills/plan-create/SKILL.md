@@ -196,11 +196,12 @@ overrule it:
 ## The plan
 
 Written to **`.plans/<slug>.md`**, where `<slug>` is the issue number when
-there is one (`42.md`) and a short kebab-case name otherwise. The project
-should gitignore `.plans/`: a plan is working state, not a repo artifact
-that goes stale the moment the work lands, and not a tracker mutation. If
-`.plans/` is not ignored yet, tell the operator rather than committing a
-plan.
+there is one (`42.md`) and a short kebab-case name otherwise. A plan is
+working state, not a repo artifact that goes stale the moment the work
+lands, and not a tracker mutation, so it is never committed. Before the
+first write there, create `.plans/.gitignore` holding the single line `*`
+where it is missing: the directory then ignores itself, that file
+included, on every branch and without a change to a tracked file.
 
 That choice has one cost, and `/agent-kit:plan-run` pays it rather than
 ignoring it: the plan is invisible to review, so the implementing PR
@@ -209,9 +210,11 @@ records where the plan came from — its **filename**, or that it was a
 Otherwise nobody but the operator can see what the implementation was run
 against.
 
-A plan file MUST carry these five elements:
+A plan file MUST carry these six elements:
 
 - the **target** (issue number or a one-line statement of the work);
+- the **base**: the full hash of the commit Stage 0 read the ground at,
+  from which `/agent-kit:plan-run` measures what has moved since;
 - the **decision** Stage 3 settled, the option chosen, and the options
   rejected with the reason each was rejected — the rejections are what
   stop a later session relitigating;
@@ -235,7 +238,7 @@ credential is never inlined: name where the executing session gets it.
 
 Under Codex the plan is not a file. Stage 4 ends, after the self-review
 and any entry draft, with one complete `<proposed_plan>` block in the
-conversation, carrying the same five elements, and writes nothing under
+conversation, carrying the same six elements, and writes nothing under
 `.plans/`. In Codex's Plan mode that block is the planning handoff, and
 the mode is not expected to change the checkout; outside it the block is
 plain text, which `/agent-kit:plan-run` reads all the same. A

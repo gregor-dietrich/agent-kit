@@ -689,6 +689,31 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             id="plan-self-review-resolves-references",
         ),
         pytest.param(
+            "skills/plan-create/SKILL.md",
+            "the full hash of the commit Stage 0 read the ground at",
+            id="plan-records-its-base",
+        ),
+        pytest.param(
+            "skills/plan-create/SKILL.md",
+            "create `.plans/.gitignore` holding the single line `*`",
+            id="plans-directory-ignores-itself",
+        ),
+        pytest.param(
+            "skills/wrap-up/SKILL.md",
+            "create `.plans/.gitignore` first where it is missing",
+            id="wrap-up-keeps-plans-ignored",
+        ),
+        pytest.param(
+            "skills/plan-run/SKILL.md",
+            "`git log --oneline <plan-base>..HEAD`",
+            id="plan-run-diffs-against-the-plans-base",
+        ),
+        pytest.param(
+            "skills/plan-run/SKILL.md",
+            "the report says the base was unknown",
+            id="plan-run-reports-an-unknown-base",
+        ),
+        pytest.param(
             "skills/plan-run/SKILL.md",
             "ask the operator for the missing text rather than writing it here",
             id="plan-run-asks-for-unresolved-texts",

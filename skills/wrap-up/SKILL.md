@@ -48,9 +48,9 @@ N. [category] finding → [destination] proposed change
 ```
 
 Save the same report to `.plans/wrap-up-YYYY-MM-DD-HHMM.md`, then
-**stop and wait**. The project should gitignore `.plans/`
-(`/agent-kit:plan-create`, "The plan"); if it does not, tell the operator
-rather than committing the report.
+**stop and wait**. The report is never committed: create
+`.plans/.gitignore` first where it is missing, as
+`/agent-kit:plan-create`, "The plan", sets out.
 
 ## Destinations
 
