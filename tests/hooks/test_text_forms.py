@@ -1,8 +1,8 @@
-"""One rule for unreadable text, pinned against both Bash guards.
+r"""One rule for unreadable text, pinned against both Bash guards.
 
 The commit guard and the tea guard read text the forge scans for closing
 keywords, and each once decided alone what makes that text unreadable, so
-a gap fixed in one stayed open in the other (``tea comment 5 $'[x]\\nfixes
+a gap fixed in one stayed open in the other (``tea comment 5 $'[x]\nfixes
 #3'`` passed). The rule now lives in ``hook_lib.unreadable``; this table
 runs every text form through both real wrappers (the bash prefilter plus
 the guard script) so a gap fixed in one cannot reopen in the other. A row

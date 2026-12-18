@@ -352,7 +352,7 @@ def test_the_import_check_names_what_its_mode_does_not_allow(
             json.dumps(
                 {
                     "hook_event_name": "SessionStart",
-                    "cwd": '/tmp/"conversationId',
+                    "cwd": '/work/"conversationId',
                 }
             ),
             id="claude-cwd-with-substring",
@@ -997,7 +997,7 @@ def test_the_decisions_guard_denies_a_huge_payload_without_python3(
             },
             "claude",
         ),
-        ({"tool_name": "Write", "cwd": '/tmp/"conversationId'}, "claude"),
+        ({"tool_name": "Write", "cwd": '/work/"conversationId'}, "claude"),
         (
             {
                 "tool_name": "Edit",

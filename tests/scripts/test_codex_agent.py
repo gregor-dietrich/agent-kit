@@ -321,7 +321,7 @@ def test_the_shipped_code_reviewer_pin_reaches_codex_and_verifies(
     )
     result = bridge.run()
     assert result.returncode == 0, result.stderr
-    pairs = list(zip(bridge.argv, bridge.argv[1:]))
+    pairs = list(pairwise(bridge.argv))
     assert ("-m", pin["codex-model"]) in pairs
     assert ("-c", f"model_reasoning_effort={pin['codex-effort']}") in pairs
     assert ("--sandbox", pin["codex-sandbox"]) in pairs
@@ -744,7 +744,7 @@ def test_a_missing_or_empty_prompt_file_is_refused(
     if prompt is None:
         path.unlink()
     else:
-        path.write_text(prompt)
+        path.write_text(prompt, encoding="utf-8")
     result = bridge.run()
     assert result.returncode == 2
     assert "prompt file" in result.stderr
@@ -775,7 +775,7 @@ def test_an_existing_transcript_path_is_refused(
     assert result.returncode == 2
     assert "transcript path already exists" in result.stderr
     assert bridge.calls == []
-    assert Path(bridge.prompt).read_text() == _PROMPT
+    assert Path(bridge.prompt).read_text(encoding="utf-8") == _PROMPT
     assert kind != "file" or transcript.read_text() == "keep me\n"
     assert not (bridge.project.parent / "nowhere").exists()
 

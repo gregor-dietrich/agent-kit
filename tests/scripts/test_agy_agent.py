@@ -1544,8 +1544,12 @@ def _wait_until_none_names(root: Path, seconds: float = 3.0) -> list[int]:
 @needs_proc
 def test_pid_scan_finds_a_process_naming_the_directory(bridge: Bridge) -> None:
     control = subprocess.Popen(
-        [sys.executable, "-c", "import time; time.sleep(30)"]
-        + [str(bridge.tmp_dir)]
+        [
+            sys.executable,
+            "-c",
+            "import time; time.sleep(30)",
+            str(bridge.tmp_dir),
+        ]
     )
     try:
         deadline = time.monotonic() + 3

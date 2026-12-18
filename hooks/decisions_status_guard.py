@@ -39,9 +39,10 @@ comments and tags, entities, invisible format characters, compatibility
 forms and markup around the value resolved), and a blocked move in either
 view is denied. A value with any non-ASCII letter is neither Proposed nor
 Accepted but held like Accepted, in a count of its own: one may be neither
-added nor removed. Look-alike letters from another script (Cyrillic А in
-``Аccepted``) render as Accepted, and the stdlib has no confusables table
-to read them by, so refusing them costs only a re-spelling.
+added nor removed. Look-alike letters from another script (a Cyrillic A,
+U+0410, in place of the first letter of ``Accepted``) render as Accepted,
+and the stdlib has no confusables table to read them by, so refusing them
+costs only a re-spelling.
 
 A no-op in a repository that keeps no decisions log: an edit is vetted only
 when the file it targets already exists. The guarded path is matched
@@ -73,6 +74,7 @@ the wire-format plumbing is shared across hooks via hook_lib.py.
 """
 
 import html
+import itertools
 import os
 import re
 import sys
@@ -155,12 +157,12 @@ def _entry_status_counts(text: str) -> dict[str, tuple[int, ...]]:
     """Per-ADR ``_marker_counts``; ``""`` is non-entry text."""
     matches = list(_HEADING.finditer(text))
     first = matches[0].start() if matches else len(text)
-    counts = {"": _marker_counts(text[:first])}
+    counts: dict[str, tuple[int, ...]] = {"": _marker_counts(text[:first])}
     for i, m in enumerate(matches):
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
         block = _marker_counts(text[m.start() : end])
         prev = counts.get(m.group(1), (0, 0, 0))
-        counts[m.group(1)] = tuple(map(sum, zip(prev, block)))
+        counts[m.group(1)] = tuple(map(sum, zip(prev, block, strict=True)))
     return counts
 
 
@@ -473,16 +475,11 @@ def _apply_multi_chunks(before: str, raw_chunks: Any) -> str | None:
     bounded = ["StartLine" in c or "EndLine" in c for c in chunks]
     if not all(bounded):
         return None
-    ranges = [_line_range(c) for c in chunks]
-    if any(r is None for r in ranges):
+    ranges = [r for c in chunks if (r := _line_range(c)) is not None]
+    if len(ranges) != len(chunks):
         return None
-    ordered = sorted(
-        zip(ranges, chunks),
-        key=lambda item: item[0],  # type: ignore[arg-type,return-value]
-    )
-    for (_, prev_end), (next_start, _) in zip(
-        (r for r, _ in ordered), (r for r, _ in ordered[1:])
-    ):  # type: ignore[misc]
+    ordered = sorted(zip(ranges, chunks, strict=True), key=lambda item: item[0])
+    for ((_, prev_end), _), ((next_start, _), _) in itertools.pairwise(ordered):
         if next_start <= prev_end:
             return None
     after = before

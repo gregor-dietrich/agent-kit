@@ -8,6 +8,7 @@ made-up ids and model names; the recorded fixtures are reduced cuts of real
 logs, with no content, path or identifier left in them.
 """
 
+import ast
 import json
 import os
 import re
@@ -657,7 +658,7 @@ def test_a_cut_off_call_without_iterations_is_refused_not_under_counted(
 
 # --- nothing from a log is echoed ---------------------------------------------
 
-_SECRET = "SECRET-TEXT-9f3"
+_SECRET = "SECRET-TEXT-9f3"  # noqa: S105 - made-up, looked for
 
 
 def _injected() -> list[tuple[str, list[object]]]:
@@ -968,6 +969,12 @@ def test_below_the_floor_it_says_so_and_exits_2(
         "",
         "claude-usage: needs Python 3.10 or later\n",
     )
+
+
+def test_it_compiles_below_the_tested_pythons() -> None:
+    # A syntax error would come before the floor's message.
+    source = _SCRIPT.with_name("claude_usage.py").read_text(encoding="utf-8")
+    ast.parse(source, feature_version=(3, 7))
 
 
 def test_the_output_is_the_same_at_the_floor(

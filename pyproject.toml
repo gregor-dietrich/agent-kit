@@ -10,6 +10,10 @@ dev = [
     # devkit's check-python requires it; with dependencies = [], make
     # audit has nothing to audit, and the dev group is never audited.
     "pip-audit>=2.10.1",
+    # Its wheel holds the whole checker. lint-types runs that with node, never
+    # the pyright command, which asks PyPI for a newer version on each run and
+    # downloads a node where PATH has none.
+    "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.2",
@@ -53,7 +57,40 @@ per-file-target-version = { "tests/**" = "py313" }
 src = [".", "hooks"]
 
 [tool.ruff.lint]
-extend-select = ["E501"]
+# On top of ruff's default rules, which select would replace.
+extend-select = [
+    "E",
+    "F",
+    "W",
+    "I",
+    "UP",
+    "B",
+    "SIM",
+    "RUF",
+    "S",
+    "G",
+    "LOG",
+    "TID252",
+    "PLW1514",
+]
+# For PLW1514, a preview rule: an open() without encoding= follows the
+# locale. preview also adds some stable rules to ruff's defaults;
+# explicit-preview-rules keeps every other preview rule out.
+preview = true
+explicit-preview-rules = true
+
+[tool.ruff.lint.per-file-ignores]
+# pytest asserts (S101); the tests run only commands this repository holds,
+# by name or relative path (S603, S607).
+"tests/**" = ["S101", "S603", "S607"]
+
+# tests/test_makefile.py pins these three: pyright exits 0 on a missing
+# folder and on a setting it does not know.
+[tool.pyright]
+include = ["hooks", "scripts"]
+typeCheckingMode = "standard"
+# The floor, hook_lib.FLOOR.
+pythonVersion = "3.10"
 
 [tool.vulture]
 paths = ["hooks", "scripts", "tests"]

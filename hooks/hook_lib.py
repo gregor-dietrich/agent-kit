@@ -189,14 +189,14 @@ def strip_heredocs(text: str) -> str:
 
 
 def logical_lines(text: str) -> list[str] | None:
-    """Split *text* at the newlines that are outside quotes.
+    r"""Split *text* at the newlines that are outside quotes.
 
     A quoted argument spanning lines stays on one logical line, so its
     command tokenizes whole. Outside single quotes a backslash escapes the
     next character, and a backslash-newline pair is a line continuation and
     is removed. A ``#`` at the start of the text or after whitespace, ``;``,
     ``&``, ``|`` or ``(`` begins a comment, unless that character is
-    backslash-escaped (``fixes\\ #3`` is one word); the comment is dropped to
+    backslash-escaped (``fixes\ #3`` is one word); the comment is dropped to
     the end of its line, so an apostrophe in one opens no quote. A heredoc
     body is dropped, as :func:`strip_heredocs` drops it, but only where its
     ``<<`` stands outside quotes: quoted, it is text (``"cout << x"``), and

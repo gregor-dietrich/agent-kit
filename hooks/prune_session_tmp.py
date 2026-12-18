@@ -70,10 +70,11 @@ def temp_roots() -> list[Path]:
     """
     env = os.environ
     override = env.get("CLAUDE_CODE_TMPDIR")
+    shared = "/tmp"  # noqa: S108 - open_root vets the root under it
     bases = (
         [override]
         if override
-        else [env.get("TMPDIR") or env.get("TMP") or env.get("TEMP"), "/tmp"]
+        else [env.get("TMPDIR") or env.get("TMP") or env.get("TEMP"), shared]
     )
     name = f"claude-{os.getuid()}"
     return list(

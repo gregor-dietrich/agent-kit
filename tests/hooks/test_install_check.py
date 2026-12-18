@@ -304,8 +304,8 @@ def test_a_source_url_carrying_a_token_never_appears(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    secret = "https://user:s3cr3t-token@example.test/agent-kit.git"
-    _market(config, {"source": "git", "url": secret})
+    url = "https://user:s3cr3t-token@example.test/agent-kit.git"
+    _market(config, {"source": "git", "url": url})
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
     monkeypatch.setattr(
         "sys.stdin", io.StringIO(json.dumps(_payload(config, repo)))
