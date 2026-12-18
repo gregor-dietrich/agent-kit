@@ -18,30 +18,34 @@ guard cannot read (an expansion, ``--description-file``, a comment with no
 body argument): a call it has read but cannot model is denied. The one
 admitted form is a line holding only ``Closes #N`` in a PR description.
 A text holding what looks like a credential (a token with a known
-prefix, a private key block, an ``Authorization`` or ``Cookie`` header with
-its value, ``token``, ``secret``, ``password`` or ``key`` set to a value) is
-denied too; the reason names the kind and never the value. Text holding a
-``$`` or a backtick outside a quoted heredoc is denied even where the shell
-would leave it literal; ``hook_lib.unreadable`` holds the rule and its scope
-(every argument of a guarded write here).
+prefix, a private key block, an ``Authorization``, ``Cookie`` or
+``Set-Cookie`` header with its value, ``token``, ``secret``, ``password``
+or ``key`` set to a value of 16 or more characters) is denied too; the
+reason names the kind and never the value. ``tea issues create|edit`` is
+read for credentials only: nothing else about an issue write is checked,
+text the guard cannot read included. Text holding a ``$`` or a backtick
+outside a quoted heredoc is denied even where the shell would leave it
+literal in a comment or PR write; ``hook_lib.unreadable`` holds the rule
+and its scope (every argument of a guarded write here).
 
-Accepted limits: a credential under 16 characters, one that opens like a
-variable or a placeholder, and a token format the list lacks all pass. The
-guard catches ordinary posting, not a determined bypass, and each rule
-added to its shell reading is one more place for it to disagree with the
-shell. Not seen: a ``tea`` call inside an inner shell
-(``bash -c '...'``), in backticks, as the condition of ``if``, ``while`` or
-``until``, or behind a wrapper the shared prefix list lacks (``timeout 30
-tea ...``); ``eval``; a shell function's body; a command word, group or
-subcommand built from a variable (``tea "$g" 5 ...``); brace expansion; a
-quoted redirect operator passed as an argument of its own; a command that
-does not tokenize at all; text piped into a comment that also has a body
-argument; and ``tea api`` calls, which are not read, so a request
-body sent to an issue or comment endpoint passes unchecked (a closing
-keyword in it is not caught; no shipped skill sends one, and the ``ci``
-mode's ``tea api -X POST`` reruns carry no body). ``tea issues
-create|edit`` is outside both rules; commit messages are the commit
-guard's (commit_guard.py).
+Accepted limits: a credential value under 16 characters, without a digit
+near its start, or with other punctuation in its first 16 characters; a
+bare token without a listed prefix, Gitea's own included; and a value in
+another spelling (a table cell, ``:=``, a URL's password) all pass. ``gh``
+and ``glab`` writes are not read, because their body files and API calls
+would have to be read or refused. The guard catches ordinary posting, not a
+determined bypass, and each rule added to its shell reading is one more
+place for it to disagree with the shell. Not seen: a ``tea`` call inside an
+inner shell (``bash -c '...'``), in backticks, as the condition of ``if``,
+``while`` or ``until``, or behind a wrapper the shared prefix list lacks
+(``timeout 30 tea ...``); ``eval``; a shell function's body; a command
+word, group or subcommand built from a variable (``tea "$g" 5 ...``);
+brace expansion; a quoted redirect operator passed as an argument of its
+own; a command that does not tokenize at all; text piped into a comment
+that also has a body argument; and ``tea api`` calls, which are not read,
+so a request body sent to an issue or comment endpoint passes unchecked (no
+shipped skill sends one, and the ``ci`` mode's ``tea api -X POST`` reruns
+carry no body). Commit messages are the commit guard's (commit_guard.py).
 
 Behavior is pinned by tests/hooks/test_tea_guard.py and, for the text
 forms it shares with the commit guard, tests/hooks/test_text_forms.py — a
@@ -96,27 +100,32 @@ PULL_GROUPS = {"pulls", "pull", "pr"}
 COMMENT_READS = {"list", "ls", "delete", "rm"}
 PULL_GUARDED = {"approve", "lgtm", "a", "reject", "reply", "merge", "m"}
 PULL_ADMITTING = {"create", "c", "edit", "e"}
+ISSUE_GROUPS = {"issues", "issue", "i"}
+ISSUE_WRITES = {"create", "c", "edit", "e"}
 DESCRIPTION_FLAGS = {"-d", "--description"}
 DESCRIPTION_PREFIXES = ("-d=", "--description=")
 _CLOSES_LINE = re.compile(r"^[ \t]*Closes #\d+[ \t]*$", re.MULTILINE)
 # What a credential looks like in posted text, by the kind a denial names.
-# Not exhaustive and does not need to be. A value is 16 or more characters
-# and does not open like a variable or a placeholder ($, <, {, (, [, *).
-_VALUE = r"[^\s\"'`$<{(\[*][^\s\"'`]{15,}"
+# Not exhaustive and does not need to be. A value is 16 characters of the
+# alphabet tokens use, with a digit among the first 65: without the digit,
+# code a review quotes (`token=secrets.token_urlsafe(32)`) is denied. Every
+# run is bounded, as in hook_lib's CLOSING_KEYWORD: a pattern that
+# backtracks past the hook timeout lets the call through.
+_SEP = r"[ \t*\"'`]{0,4}[=:][ \t*\"'`]{0,4}"
+_VALUE = r"(?=[\w+/=%.-]{0,64}\d)[\w+/=%.-]{16}"
 CREDENTIALS = {
     "a token": re.compile(
-        r"\b(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[abeoprs]-)"
-        r"[A-Za-z0-9_-]{16,}"
+        r"\b(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-(?=[\w-]{0,64}\d))"
+        r"[\w-]{16}"
     ),
-    "a private key": re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"),
+    "a private key": re.compile(r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY"),
     "an Authorization or Cookie header": re.compile(
-        r"\b(?:Authorization[\"'`]?\s*:\s*[\"'`]?(?:[A-Za-z]+\s+)?"
-        r"|(?:Set-)?Cookie[\"'`]?\s*:\s*[\"'`]?[^\s=;]+=)" + _VALUE,
+        rf"\b(?:Authorization{_SEP}(?:[A-Za-z]{{1,20}}[ \t]{{1,4}})?"
+        rf"|Cookie{_SEP}[^\r\n]{{0,200}}?=){_VALUE}",
         re.IGNORECASE,
     ),
     "a token, secret, password or key value": re.compile(
-        r"(?:token|secret|password|key)[\"'`]?\s*[=:]\s*[\"'`]?" + _VALUE,
-        re.IGNORECASE,
+        rf"(?:token|secret|password|key){_SEP}{_VALUE}", re.IGNORECASE
     ),
 }
 
@@ -129,15 +138,15 @@ _KEYWORD_MSG = (
 )
 _EXPANSION_MSG = (
     "The tea guard cannot read what this call would post: an argument "
-    "holds a shell expansion ({found!r}), so a closing keyword before an "
-    "issue reference cannot be ruled out. Write every argument literally. "
+    "holds a shell expansion ({found!r}), so it cannot be checked. Write "
+    "every argument literally. "
     "For text with '$', backticks or several lines, use a quoted heredoc: "
     "tea comment <n> \"$(cat <<'EOF' ... EOF)\"."
 )
 _FILE_MSG = (
     "The tea guard cannot read a description that comes from "
-    "--description-file, so a closing keyword before an issue reference "
-    "cannot be ruled out. Pass the text with --description, as a quoted "
+    "--description-file, so it cannot be checked. Pass the text with "
+    "--description, as a quoted "
     "heredoc if it is long: --description \"$(cat <<'EOF' ... EOF)\"."
 )
 _NO_BODY_MSG = (
@@ -149,9 +158,8 @@ _NO_BODY_MSG = (
 _CREDENTIAL_MSG = (
     "This tea call would post what looks like {kind}. A posted text is "
     "copied into notification mail, so deleting it later does not take a "
-    "credential back. Name the file, the line and the kind of secret "
-    "instead of the value, and tell the operator where it is. If it is "
-    "only an example, shorten its value below 16 characters."
+    "credential back. Put a placeholder such as <token> in its place; if "
+    "it is real, tell the operator where it is."
 )
 
 
@@ -190,8 +198,20 @@ def _posted(rest: list[str], bodies: list[str], admit: bool) -> list[str]:
     return out
 
 
+def _deny_credential(text: str) -> None:
+    for kind, pattern in CREDENTIALS.items():
+        if pattern.search(text):
+            deny(_CREDENTIAL_MSG.format(kind=kind))
+
+
 def _check_write(group: str, rest: list[str], bodies: list[str]) -> None:
     sub = _first_positional(rest)
+    if group in ISSUE_GROUPS and sub in ISSUE_WRITES:
+        # Read for credentials only: no keyword rule, and text it cannot
+        # read is let through.
+        for text in _posted(rest, bodies, admit=False):
+            _deny_credential(text)
+        return
     comment = group in COMMENT_GROUPS
     pull = group in PULL_GROUPS
     admit = pull and sub in PULL_ADMITTING
@@ -218,9 +238,7 @@ def _check_write(group: str, rest: list[str], bodies: list[str]) -> None:
             deny(_NO_BODY_MSG)
         texts.append(" ".join(_posted(pos[1:], bodies, admit=False)))
     for text in texts:
-        for kind, pattern in CREDENTIALS.items():
-            if pattern.search(text):
-                deny(_CREDENTIAL_MSG.format(kind=kind))
+        _deny_credential(text)
         if found := CLOSING_KEYWORD.search(text):
             deny(_KEYWORD_MSG.format(found=found.group(0)))
 

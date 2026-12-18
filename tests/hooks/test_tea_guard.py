@@ -7,7 +7,8 @@ broken guard denies nothing and nothing else would notice. (The guard
 exists because tea's single-entity views silently omit comments, which has
 shipped work against a diagnosis already recorded on its own issue, and
 because a closing keyword before an issue reference in posted text closes
-that issue wherever it stands.)
+that issue wherever it stands; and because a posted text is copied into
+notification mail, so a credential in it cannot be taken back.)
 """
 
 import json
@@ -245,75 +246,141 @@ def test_reworded_and_unrelated_text_is_allowed(command: str) -> None:
 # --- writes must not carry what looks like a credential ---------------------
 
 # Built from parts at run time, so that no scan of the tree finds one.
-_TOKEN = "ghp_" + "aB3" * 12
-_VALUE = "Zq8" * 8
-_KEY = "-----BEGIN " + "RSA PRIVATE" + " KEY-----"
+_V16 = "aB3dE5fG" + "7hJ9kL2m"  # exactly 16 characters, digits among them
+_TOKEN = "ghp_" + _V16
+_KEY = "-----BEGIN " + "PGP PRIVATE" + " KEY BLOCK-----"
+_TOK = "a token"
+_VAL = "a token, secret, password or key value"
+_HDR = "an Authorization or Cookie header"
 
 
 @pytest.mark.parametrize(
     ("command", "kind", "planted"),
     [
-        (f'tea comment 5 "leaked {_TOKEN} here"', "a token", _TOKEN),
-        (f'tea comment 5 "key:\n{_KEY}"', "a private key", _KEY),
+        (f'tea comment 5 "token: {_V16}"', _VAL, _V16),
+        (f'tea comment 5 "SECRET={_V16}"', _VAL, _V16),
+        (f'tea comment 5 \'{{"api_key": "{_V16}"}}\'', _VAL, _V16),
+        (f'tea comment 5 "password={_V16}"', _VAL, _V16),
+        (f'tea comment 5 "**Token:** {_V16}"', _VAL, _V16),
+        (f'tea comment 5 "Set-Cookie: sid={_V16}"', _HDR, _V16),
+        (f'tea comment 5 "Cookie: a=b; session={_V16}"', _HDR, _V16),
         (
-            f'tea comment 5 "Authorization: Bearer {_VALUE}"',
-            "an Authorization or Cookie header",
-            _VALUE,
+            f'tea comment 5 "Authorization: Bearer eyJhbGc1OiJI.{_V16}"',
+            _HDR,
+            _V16,
         ),
+        (f'tea comment 5 "leaked {_TOKEN} here"', _TOK, _V16),
+        (f'tea comment 5 "github_pat_{_V16}"', _TOK, _V16),
+        (f'tea comment 5 "xoxb-{_V16}"', _TOK, _V16),
+        (f'tea comment 5 "ghs_{_V16}"', _TOK, _V16),
+        # a value's alphabet, a long run before its first digit, and the
+        # most separator characters the pattern allows
         (
-            f'tea comment 5 "Cookie: session={_VALUE}"',
-            "an Authorization or Cookie header",
-            _VALUE,
+            f'tea comment 5 "token={_V16[:6]}+{_V16[6:11]}/{_V16[11:]}"',
+            _VAL,
+            _V16,
         ),
+        (f'tea comment 5 "token={_V16[:6]}%{_V16[7:]}"', _VAL, _V16),
+        (f'tea comment 5 "token={_V16[:6]}={_V16[7:]}"', _VAL, _V16),
+        (f'tea comment 5 "token=abcdefghijklmnopqrstuvwxyz{_V16}"', _VAL, _V16),
+        (f'tea comment 5 "token:    {_V16}"', _VAL, _V16),
+        # case, and a header name
+        (f'tea comment 5 "authorization: bearer {_V16}"', _HDR, _V16),
+        (f'tea comment 5 "cookie: a=b; session={_V16}"', _HDR, _V16),
+        (f'tea comment 5 "see:\n{_KEY}"', "a private key", _KEY),
+        # the ways in
         (
-            f'tea comment 5 "password={_VALUE}"',
-            "a token, secret, password or key value",
-            _VALUE,
+            _HEREDOC.format(delim="'EOF'", body=f"see\nsk-{_V16}\nthere"),
+            _TOK,
+            _V16,
         ),
+        (f'tea pulls create --description "glpat-{_V16}"', _TOK, _V16),
+        (f'tea pulls create -t "x {_TOKEN}"', _TOK, _V16),
+        (f'tea pr reply 5 "{_TOKEN}"', _TOK, _V16),
+        (f'tea issues create -t T --description "{_TOKEN}"', _TOK, _V16),
         (
-            _HEREDOC.format(delim="'EOF'", body=f"see\nsk-{_VALUE}\nthere"),
-            "a token",
-            _VALUE,
+            _HEREDOC.format(
+                delim="'EOF'", body=f"log\ntoken: {_V16}\nend"
+            ).replace("comment 5", "issues create -t T -d"),
+            _VAL,
+            _V16,
         ),
-        (
-            f'tea pulls create --description "glpat-{_VALUE}"',
-            "a token",
-            _VALUE,
-        ),
-        (f'tea pulls create -t "x {_TOKEN}"', "a token", _TOKEN),
-        (f'tea pr reply 5 "{_TOKEN}"', "a token", _TOKEN),
+        (f'tea issues edit 5 -d "{_TOKEN}"', _TOK, _V16),
+        (f'tea i c -t T -d "token={_V16}"', _VAL, _V16),
+        (f'tea issue create -t "{_TOKEN}"', _TOK, _V16),
     ],
 )
 def test_a_credential_is_denied(command: str, kind: str, planted: str) -> None:
     reason = _reason(command)
-    assert f"post what looks like {kind}" in reason
+    assert f"post what looks like {kind}." in reason
     assert planted not in reason
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "sk-"]
+    + ["xoxa-", "xoxb-", "xoxp-"],
+)
+def test_every_token_prefix_is_denied(prefix: str) -> None:
+    assert _TOK in _reason(f'tea comment 5 "{prefix}{_V16}"')
+
+
+def test_a_token_needs_16_characters_after_its_prefix() -> None:
+    assert _reason(f'tea comment 5 "ghp_{_V16[:15]}"') == ""
 
 
 def test_a_credential_is_denied_through_the_antigravity_payload() -> None:
     out = run_agy_command_hook(_HOOK, f'tea comment 5 "{_TOKEN}"')
     parsed = json.loads(out)
     assert parsed["decision"] == "deny"
-    assert "a token" in parsed["reason"]
-    assert _TOKEN not in parsed["reason"]
+    assert _TOK in parsed["reason"]
+    assert _V16 not in parsed["reason"]
 
 
 @pytest.mark.parametrize(
     "command",
     [
+        # prose that names a prefix or a header
         'tea comment 5 "ghp_, gho_, github_pat_, glpat-, sk- and xox"',
-        'tea comment 5 "a ghp_ token and a glpat- token"',
-        _HEREDOC.format(delim="'EOF'", body="token: ${{ secrets.X }}"),
-        _HEREDOC.format(delim="'EOF'", body="Authorization: Basic $auth"),
-        _HEREDOC.format(delim="'EOF'", body="password=$PASSWORD_FROM_ENV_X"),
-        'tea comment 5 "token=<redacted from the log>"',
-        'tea comment 5 "password=****************"',
-        'tea comment 5 "key: (the key is in the vault, line 3)"',
-        'tea comment 5 "password=hunter2"',
-        f'tea issues create --title "x" --description "{_TOKEN}"',
         'tea comment 5 "the Authorization header is missing"',
         'tea comment 5 "the Cookie header: it is set by the server"',
+        # no digit among the first 65 characters of the value
+        'tea comment 5 "token=secrets.token_urlsafe(32)"',
+        'tea comment 5 "token=process.env.GITHUB_TOKEN"',
+        'tea comment 5 "existingSecret: my-chart-secret-name-prod"',
+        'tea comment 5 "token: YOUR_API_TOKEN_HERE"',
+        'tea comment 5 "class sk-circle-fold-rotate-large"',
+        # a prefix inside a word
+        'tea comment 5 "see task-assignment-list-view-2024-plan"',
+        # other punctuation within the first 16 characters
+        'tea comment 5 "ssh key: SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTM"',
+        # a value on the next line
+        'tea comment 5 "key:\n/home/user/.ssh/id_ed25519_work"',
+        # a value of 15 characters
+        f'tea comment 5 "token={_V16[:15]}"',
+        'tea comment 5 "Set-Cookie: id=abc; Path=/"',
+        # a value that opens like a variable or a placeholder
+        _HEREDOC.format(
+            delim="'EOF'", body=f"token: ${{{{ secrets.{_V16} }}}}"
+        ),
+        _HEREDOC.format(delim="'EOF'", body=f"Authorization: Basic ${_V16}"),
+        _HEREDOC.format(delim="'EOF'", body=f"password=${_V16}"),
+        f'tea comment 5 "token=<redacted-{_V16}>"',
+        'tea comment 5 "password=****************"',
+        f'tea comment 5 "key: ({_V16})"',
+        # issues are read for credentials only
+        "tea issues create -t T -d 'fixes #3'",
+        'tea issues create -t T -d "cost in $5, see `x`"',
+        "tea issues edit 5 --description-file body.md",
+        'tea issues create --title "x"',
     ],
 )
 def test_text_without_a_credential_is_allowed(command: str) -> None:
+    assert _reason(command) == ""
+
+
+def test_a_long_cookie_run_does_not_hang_the_header_pattern() -> None:
+    # An unbounded Cookie pattern backtracks quadratically over this body and
+    # outlasts the helper's subprocess timeout; the bounded one returns.
+    command = _HEREDOC.format(delim="'EOF'", body="Cookie: a=" * 11900)
     assert _reason(command) == ""
