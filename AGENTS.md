@@ -158,11 +158,12 @@ that can break silently.
   skill or agent change. CI runs it too, after `make test`, with the CLI
   version `package.json` beside `check.py` pins; `make gate` and the git
   hooks do not. It fails on any error or unfinished check, and unless the
-  warnings are exactly those `check.py` lists. To bump the pin, edit the
-  version, run `npm install --package-lock-only --force
-  --registry=https://registry.npmjs.org/` in that directory (`--force`
-  for a machine that is not linux-x64), and where the new CLI words a
-  warning differently, update the list and the report in
+  warnings are exactly those `check.py` lists. A local CLI of another
+  version may word one differently: CI's verdict counts. To bump the pin,
+  edit the version, run `npm install --package-lock-only --force
+  --registry=https://registry.npmjs.org/` in `.gitea/validate-plugin/`
+  (`--force` for a machine that is not linux-x64), and where the new CLI
+  words a warning differently, update the list and the report in
   `tests/test_validate_plugin.py`. The CLI does not check which role file
   a session loads: to confirm that, dispatch a role with a probe that
   calls no tools and read `message.model` from its task-output transcript.

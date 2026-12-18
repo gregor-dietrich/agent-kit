@@ -50,7 +50,6 @@ def _report() -> dict[str, Any]:
                 }
             ],
             "incomplete": False,
-            "notes": [],
         },
     }
 
@@ -110,6 +109,7 @@ def _no_marketplace(report: dict[str, Any]) -> None:
 
 
 def _nothing_checked(report: dict[str, Any]) -> None:
+    # The CLI has printed each null, but not yet both at once.
     report |= {"manifest": None, "contents": [], "directory": None}
 
 
@@ -130,7 +130,7 @@ def _nothing_checked(report: dict[str, Any]) -> None:
             _new_finding,
             "unexpected: .claude-plugin/plugin.json: file: MANIFEST_NOT_FOUND",
         ),
-        (_unfinished, "unfinished check: One. Two."),
+        (_unfinished, "unfinished check:\nOne.\nTwo."),
         (
             _no_marketplace,
             "expected warning missing: .claude-plugin/marketplace.json",

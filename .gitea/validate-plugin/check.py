@@ -4,7 +4,9 @@ Fails on any error, on a plugin-directory check the CLI did not finish, and
 unless the warnings are exactly EXPECTED. The CLI's exit status is not
 enough: it is 0 on a warning or an unfinished check, and also with
 marketplace.json or all of .claude-plugin/ gone, which show here as
-expected warnings that are missing.
+expected warnings that are missing. For some faults the CLI reports nothing,
+such as a hook command whose file does not exist or an unknown model in a
+role file; tests/ pins those two.
 
 Run it from the repository's root. package.json beside it pins the CLI.
 """
@@ -59,5 +61,5 @@ problems = [
     for file, where, what in sorted(found)
 ]
 if directory["incomplete"]:
-    problems.append(f"unfinished check: {' '.join(directory['notes'])}")
+    problems += ["unfinished check:", *directory["notes"]]
 sys.exit("\n".join(problems) or 0)
