@@ -315,8 +315,20 @@ def test_a_credential_is_denied(command: str, kind: str, planted: str) -> None:
 
 @pytest.mark.parametrize(
     "prefix",
-    ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "sk-"]
-    + ["xoxb-", "xoxc-", "xoxd-", "xoxp-"],
+    [
+        "ghp_",
+        "gho_",
+        "ghu_",
+        "ghs_",
+        "ghr_",
+        "github_pat_",
+        "glpat-",
+        "sk-",
+        "xoxb-",
+        "xoxc-",
+        "xoxd-",
+        "xoxp-",
+    ],
 )
 def test_every_token_prefix_is_denied(prefix: str) -> None:
     assert _TOK in _reason(f'tea comment 5 "{prefix}{_V16}"')
