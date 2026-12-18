@@ -80,8 +80,8 @@ preview = true
 explicit-preview-rules = true
 
 [tool.ruff.lint.per-file-ignores]
-# pytest asserts (S101); the tests run only commands this repository holds
-# (S603), with tools found on PATH (S607).
+# pytest asserts (S101); the tests run only commands this repository holds,
+# by name or relative path (S603, S607).
 "tests/**" = ["S101", "S603", "S607"]
 
 # tests/test_makefile.py pins these three: pyright exits 0 on a missing

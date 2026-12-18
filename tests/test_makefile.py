@@ -93,7 +93,7 @@ def test_lint_types_fails_on_a_planted_error(tmp_path: Path) -> None:
     checked = subprocess.run(
         ["bash", "-c", recipe.stdout],
         cwd=tmp_path,
-        # A set FORCE_COLOR would put escape codes into the line looked for.
+        # The caller's could put escape codes into the line looked for.
         env={**os.environ, "FORCE_COLOR": "0"},
         capture_output=True,
         text=True,
@@ -102,5 +102,5 @@ def test_lint_types_fails_on_a_planted_error(tmp_path: Path) -> None:
     )
     assert checked.returncode == 1, checked.stdout + checked.stderr
     for file in planted:
-        line = f'{file}:1:22 - error: "UTC"'
-        assert line in checked.stdout, checked.stderr
+        # 1:22 is UTC; the message after it follows the locale.
+        assert f"{file}:1:22 - error" in checked.stdout, checked.stderr
