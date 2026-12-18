@@ -68,17 +68,18 @@ segment's status in both.
 
 Accepted risk: the quoted string of a ``bash -c``/``zsh -c`` is never parsed
 as commands, so a gated pipeline inside one (``bash -c 'make test | tail'``)
-passes, and so does an opt-out inside one. Writing a command that way is a
-deliberate choice, not the slip this guard catches. Two more forms pass for
-a different reason: a group the pipeline starts with at its closing brace
-(``{ make test; } | tail``) and a loop the pipeline starts with at its
-closing word (``for t in a b; do make "$t"; done | tail``). Seeing them
-takes a depth count over openers, closers and case patterns, as well as the
-parentheses counted here, and each attempt grew new edge cases. An
-arithmetic ``$(( … ))`` is read as nested parentheses, so a bitwise ``|``
-in it splits its operands into a pipeline of their own (``$(( a | b ))``
-reads as ``a | b``); the outer command is still read right, and only
-operands named like a gate and a filter would be denied.
+passes, and so do a gate run by one (``bash -c 'make test' | tail``) and an
+opt-out inside one. Writing a command that way is a deliberate choice, not
+the slip this guard catches. Two more forms pass for a different reason: a
+group the pipeline starts with at its closing brace (``{ make test; } |
+tail``) and a loop the pipeline starts with at its closing word (``for t in
+a b; do make "$t"; done | tail``). Seeing them takes a depth count over
+openers, closers and case patterns, as well as the parentheses counted
+here, and each attempt grew new edge cases. An arithmetic ``$(( … ))`` is
+read as nested parentheses, so a bitwise ``|`` in it splits its operands
+into a pipeline of their own (``$(( a | b ))`` reads as ``a | b``); the
+outer command is still read right, and only operands named like a gate and
+a filter would be denied.
 
 This arm exists because a first version of this guard treated any mention
 of ``PIPESTATUS`` as "already correct", and therefore waved through a zsh
@@ -221,6 +222,11 @@ GATES = {
     "gradle",
     "gradlew",
     "npx",
+    "shellcheck",
+    "bats",
+    "cmake",
+    "ctest",
+    "ninja",
 }
 # git subcommands that run a gate in a clone that installs git hooks
 # (pre-commit running the lint gate, pre-push the test gate), where a

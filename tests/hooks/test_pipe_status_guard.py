@@ -499,6 +499,20 @@ def test_any_shell_script_and_npx_are_gates(command: str) -> None:
 @pytest.mark.parametrize(
     "command",
     [
+        "shellcheck x.sh | head",
+        "bats tests | tail",
+        "cmake --build b | tail",
+        "ctest | tail",
+        "ninja | tail",
+    ],
+)
+def test_shell_linters_and_native_builds_are_gates(command: str) -> None:
+    assert _denied(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "make test | wc -l",
         "make test | sort",
         "make test | sed 1d",
