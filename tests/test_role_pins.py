@@ -1228,6 +1228,66 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             "A PR whose head lives in another repository is not handled",
             id="next-skips-cross-repository-prs",
         ),
+        pytest.param(
+            "agents/code-reviewer.md",
+            "NEVER quote a credential, not even partly redacted",
+            id="reviewer-never-quotes-a-credential",
+        ),
+        pytest.param(
+            "agents/scout.md",
+            "NEVER quote a credential, not even partly redacted",
+            id="scout-never-quotes-a-credential",
+        ),
+        pytest.param(
+            "skills/review-triage/SKILL.md",
+            "Before a comment, a reply or a PR description is posted, scan its"
+            " text for:",
+            id="posted-text-is-scanned-for-credentials",
+        ),
+        pytest.param(
+            "skills/review-triage/SKILL.md",
+            "On a hit, do not post: tell the operator where in the draft it"
+            " stands and what kind it is, without repeating it.",
+            id="a-credential-hit-is-not-posted",
+        ),
+        pytest.param(
+            "skills/ai-review/SKILL.md",
+            "Scan it for credentials before it is posted (review-triage,",
+            id="ai-review-scans-its-comment",
+        ),
+        pytest.param(
+            "skills/upkeep/SKILL.md",
+            "Each text is scanned for credentials before it is posted"
+            " (`agent-kit:review-triage`,",
+            id="upkeep-scans-its-forge-writes",
+        ),
+        pytest.param(
+            "skills/ai-review/SKILL.md",
+            "Both `deep` modes assign each file to one dispatch and check what"
+            " was read",
+            id="deep-modes-check-coverage",
+        ),
+        pytest.param(
+            "skills/ai-review/SKILL.md",
+            "with the request for a **Coverage** list",
+            id="deep-prompts-ask-for-coverage",
+        ),
+        pytest.param(
+            "skills/ai-review/references/verification-and-fixes.md",
+            "give each file to exactly one dispatch",
+            id="deep-coverage-assigns-each-file-once",
+        ),
+        pytest.param(
+            "skills/ai-review/references/verification-and-fixes.md",
+            "compare its list with `wc -l` over its files",
+            id="deep-coverage-is-compared-with-line-counts",
+        ),
+        pytest.param(
+            "skills/ai-review/references/verification-and-fixes.md",
+            "The check shows that the reviewer reached a file's end, not that"
+            " it read every line: claim no more than that.",
+            id="deep-coverage-claims-only-what-was-checked",
+        ),
     ],
 )
 def test_safety_anchor_survives(path: str, anchor: str) -> None:

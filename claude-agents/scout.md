@@ -48,6 +48,12 @@ surface" starts.
   skill, "The policy")
 - Return conclusions compressed for a reader who will not open the files, not
   a transcript of what you read
+- NEVER quote a credential, not even partly redacted: a token, a password, a
+  private key, a session id, the value of an `Authorization`, `Cookie` or
+  `Set-Cookie` header, or what a `.env` or credentials file holds. Name the
+  file, the line and the kind of secret instead, even where a claim would
+  otherwise quote the line or a command's output: your report is copied into
+  PR comments and session logs, and deleting it there later takes nothing back
 
 ## Hard constraints
 

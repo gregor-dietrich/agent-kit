@@ -1,4 +1,31 @@
-# Stages 2, 4, 5, reliability and deliberate omissions
+# Deep coverage, Stages 2, 4, 5, reliability and deliberate omissions
+
+## Deep coverage (`deep <surface>` and `deep tree`)
+
+A file a reviewer skipped must not read as a clean one, so a `deep` run
+assigns every file and checks what came back.
+
+1. **Assign.** Before Stage 1, list the scope with `git ls-files --eol --
+   <paths>` and give each file to exactly one dispatch. A binary file
+   (`i/-text`) and a symlink or submodule (an empty `i/` field) are listed
+   as not reviewable and assigned to none. The count announced before
+   dispatching says that step 3 may add up to one dispatch per Stage 1
+   dispatch.
+2. **Ask.** Each Stage 1 prompt carries its file list and asks for a
+   **Coverage** list: one line per assigned file read in full, as
+   `<number of its last line> <path>`. A file read in part, or only
+   searched, is left off.
+3. **Compare.** Once a dispatch has ended, compare its list with `wc -l`
+   over its files. A difference of 1 is a match: `wc -l` counts newlines,
+   and a client may number the empty line after the last one. An assigned
+   file that is missing, or whose number is off by more, counts as not
+   read: it goes out again once, in a dispatch holding only such files,
+   whose findings pool with the rest. One still not read after that is
+   reported as not reviewed.
+4. **Report.** The report states "N of M files read to the last line", M
+   being the reviewable files, and lists the files not reviewed and those
+   not reviewable. The check shows that the reviewer reached a file's end,
+   not that it read every line: claim no more than that.
 
 ## Stage 2 — Adversarial verification (`agent-kit:code-reviewer`), by stance
 
@@ -186,7 +213,8 @@ produces; this stage runs only then.
 A table of every dispatch made — stage, then the fields the
 `agent-kit:delegation` skill, "Cost observability", names — plus totals:
 agents spawned and tokens consumed, as "Cost observability" gives them.
-State explicitly when Stage 2 was skipped (`quick`).
+State explicitly when Stage 2 was skipped (`quick`). For a `deep` run, give
+the coverage line and the dispatches the second round added.
 
 When the run was invoked as `auto`, record the resolved mode and the
 escalators that fired (or that none did) — that line is the only durable
@@ -246,3 +274,7 @@ Decided against, with the reason, so the proposals do not return:
 - **A separate pre-push review skill looping fresh reviewer passes with
   `--fixup` and autosquash.** It overlaps `next --review` and Stage 4 and
   multiplies reviewer spend; Stage 4's fix pass runs once, not in a loop.
+- **Checking the coverage list against the dispatch's own log.** Only
+  Claude Code's logs show each read with its line range, in a private format
+  that can change. What would reopen it: a file listed with the right last
+  line that turns out unread.

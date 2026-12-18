@@ -48,7 +48,9 @@ skills for the rest.
   workflow rerun, an edited PR description (rebuilt from the body as the
   tracker holds it now, keeping every part: `/agent-kit:plan-run`, Stage
   4), a changed advisory: each is proposed and waits for the operator's
-  approval, which covers the writes it names and no others. None adds a
+  approval, which covers the writes it names and no others. Each text is
+  scanned for credentials before it is posted (`agent-kit:review-triage`,
+  "Record the findings where they outlive the session"). None adds a
   closing keyword before an issue reference (`/agent-kit:next`, "What the
   invocation asks for"); an edited description keeps the deliberate line
   it already has. A standing grant the operator's own rules, or

@@ -59,6 +59,25 @@ the next reviewer's context gathering finds it. The in-session reply
 still reports the findings; the PR comment is the durable copy, not a
 substitute.
 
+**A credential never goes with them.** A posted text is copied into
+notification mail, so deleting it later does not take a secret back. A
+finding about a secret names the file, the line and the kind of secret,
+never the value, not even partly redacted. Before a comment, a reply or a
+PR description is posted, scan its text for:
+
+- a token prefix (`ghp_`, `gho_`, `github_pat_`, `glpat-`, `sk-`, `xox`)
+  with the token after it;
+- `token`, `secret`, `password` or `key`, then `=` or `:` and a value of 16
+  or more characters;
+- an `Authorization`, `Cookie` or `Set-Cookie` header with its value;
+- a private key block.
+
+On a hit, do not post: tell the operator where in the draft it stands and
+what kind it is, without repeating it. A live one has to be revoked or
+rotated, which is the operator's act. The tea guard denies these shapes in
+the `tea` comment and PR writes it reads; with `gh`, `glab` or `tea api`,
+this scan is the only check.
+
 ## Mark each finding novel or instance
 
 One word per finding: a **novel class** nothing in the repo yet
