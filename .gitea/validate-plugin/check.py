@@ -1,13 +1,12 @@
 """Judge `claude plugin validate --json .`, read from stdin, for CI.
 
-Fails on any error, and unless the warnings are exactly EXPECTED, the only
-list of them. The CLI's exit status is not enough: it is 0 on a warning, and
-also with marketplace.json or all of .claude-plugin/ gone. Both show here as
-an expected warning that is missing.
+Fails on any error, on a plugin-directory check the CLI did not finish, and
+unless the warnings are exactly EXPECTED. The CLI's exit status is not
+enough: it is 0 on a warning or an unfinished check, and also with
+marketplace.json or all of .claude-plugin/ gone, which show here as
+expected warnings that are missing.
 
-Run it from the repository's root, with pipefail, so that the CLI's own
-failure counts too. package.json beside it pins the CLI; the report's shape
-and EXPECTED were measured with 2.1.353.
+Run it from the repository's root. package.json beside it pins the CLI.
 """
 
 import json
@@ -23,7 +22,7 @@ _NOT_CONTEXT = (
     "context with your plugin, use a skill (skills/<name>/SKILL.md) instead."
 )
 # (file, path, message), or (file, field, code) for a finding of the
-# plugin-directory check, the only warnings that carry a code.
+# plugin-directory check.
 EXPECTED = {
     (
         ".claude-plugin/marketplace.json",
@@ -37,7 +36,7 @@ EXPECTED = {
 }
 
 report = json.load(sys.stdin.buffer)
-# `manifest` and `directory` are null where the CLI found none to check.
+# `manifest` and `directory` can each be null.
 parts = [p for p in (report["manifest"], *report["contents"]) if p]
 errors, warnings = (
     {
@@ -47,16 +46,18 @@ errors, warnings = (
     }
     for kind in ("errors", "warnings")
 )
-directory = report["directory"] or {"findings": []}
+directory = report["directory"] or {"findings": [], "incomplete": False}
 warnings |= {(f["file"], f["field"], f["code"]) for f in directory["findings"]}
 
 problems = [
     f"{label}: {file}: {where}: {what}"
     for label, found in (
         ("error", errors),
-        ("unexpected warning", warnings - EXPECTED),
+        ("unexpected", warnings - EXPECTED),
         ("expected warning missing", EXPECTED - warnings),
     )
-    for file, where, what in sorted(found, key=str)
+    for file, where, what in sorted(found)
 ]
+if directory["incomplete"]:
+    problems.append(f"unfinished check: {' '.join(directory['notes'])}")
 sys.exit("\n".join(problems) or 0)

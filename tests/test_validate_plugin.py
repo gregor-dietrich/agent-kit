@@ -1,5 +1,5 @@
 """CI's verdict on `claude plugin validate --json .`: the expected warnings
-pass, anything more or less fails."""
+pass, anything more or less fails, and so does an unfinished check."""
 
 import json
 import subprocess
@@ -19,14 +19,13 @@ _NO_AUTHOR = (
 
 
 def _part(file: str, path: str, message: str) -> dict[str, Any]:
-    warning = {"path": path, "message": message, "code": None}
+    warning = {"path": path, "message": message}
     return {"file": str(_ROOT / file), "errors": [], "warnings": [warning]}
 
 
 def _report() -> dict[str, Any]:
-    """The CLI's 2.1.353 report on this repository, cut to what is read."""
+    """The CLI's report on this repository, cut to what is read."""
     return {
-        "success": True,
         "manifest": _part(
             ".claude-plugin/marketplace.json",
             "plugins[0] plugin.json → author",
@@ -46,16 +45,17 @@ def _report() -> dict[str, Any]:
             "findings": [
                 {
                     "code": "ICON_MISSING",
-                    "severity": "warning",
                     "file": ".claude-plugin/plugin.json",
                     "field": "icon",
                 }
-            ]
+            ],
+            "incomplete": False,
+            "notes": [],
         },
     }
 
 
-def _check(report: str) -> subprocess.CompletedProcess[str]:
+def _run(report: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, _CHECK],
         input=report,
@@ -68,7 +68,7 @@ def _check(report: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_the_expected_warnings_pass() -> None:
-    checked = _check(json.dumps(_report()))
+    checked = _run(json.dumps(_report()))
     assert (checked.returncode, checked.stderr) == (0, "")
 
 
@@ -92,8 +92,16 @@ def _reworded_warning(report: dict[str, Any]) -> None:
 
 def _new_finding(report: dict[str, Any]) -> None:
     report["directory"]["findings"].append(
-        {"code": "MANIFEST_NOT_FOUND", "file": "plugin.json", "field": None}
+        {
+            "code": "MANIFEST_NOT_FOUND",
+            "file": ".claude-plugin/plugin.json",
+            "field": "file",
+        }
     )
+
+
+def _unfinished(report: dict[str, Any]) -> None:
+    report["directory"] |= {"incomplete": True, "notes": ["One.", "Two."]}
 
 
 def _no_marketplace(report: dict[str, Any]) -> None:
@@ -113,20 +121,24 @@ def _nothing_checked(report: dict[str, Any]) -> None:
             "error: .claude-plugin/marketplace.json: name: Invalid",
         ),
         (_file_error, "error: .claude-plugin/plugin.json: json: Bad JSON"),
-        (_new_warning, "unexpected warning: hooks/hooks.json: hooks: unknown"),
+        (_new_warning, "unexpected: hooks/hooks.json: hooks: unknown"),
         (
             _reworded_warning,
-            "unexpected warning: .claude-plugin/plugin.json: author: reworded",
+            "unexpected: .claude-plugin/plugin.json: author: reworded",
         ),
         (
             _new_finding,
-            "unexpected warning: plugin.json: None: MANIFEST_NOT_FOUND",
+            "unexpected: .claude-plugin/plugin.json: file: MANIFEST_NOT_FOUND",
         ),
+        (_unfinished, "unfinished check: One. Two."),
         (
             _no_marketplace,
             "expected warning missing: .claude-plugin/marketplace.json",
         ),
-        (_nothing_checked, "expected warning missing: CLAUDE.md"),
+        (
+            _nothing_checked,
+            "expected warning missing: .claude-plugin/plugin.json: icon",
+        ),
     ],
 )
 def test_anything_else_fails_and_is_named(
@@ -134,10 +146,10 @@ def test_anything_else_fails_and_is_named(
 ) -> None:
     report = _report()
     plant(report)
-    checked = _check(json.dumps(report))
+    checked = _run(json.dumps(report))
     assert checked.returncode == 1
     assert named in checked.stderr
 
 
 def test_a_report_it_cannot_read_fails() -> None:
-    assert _check("").returncode == 1
+    assert _run("").returncode == 1

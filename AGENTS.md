@@ -153,22 +153,21 @@ that can break silently.
 - `make gate` — runs the push gate (`lint-repo test`) and records a HEAD
   that passed on a strictly clean tree; pre-push skips that HEAD while
   the tree stays unchanged. A run that records nothing says why.
-- `claude plugin validate .` — after any manifest, hook, skill or agent
-  change. CI runs it too, after `make test`, with the CLI version
-  `.gitea/validate-plugin/package.json` pins; `make gate` and the git
-  hooks do not. CI fails on any error, and unless the warnings are
-  exactly those `check.py` in that directory lists, the only list of
-  them. To hold a local run to that list, pipe
-  `claude plugin validate --json .` into
-  `python3 .gitea/validate-plugin/check.py`. To bump the pin, edit the
-  version, run `npm install --package-lock-only` in that directory with
-  `--registry=https://registry.npmjs.org/`, and update the list where the
-  new CLI words a warning differently. The CLI checks the manifest, not
-  which role file a session loads: to confirm that, dispatch a role
-  with a probe that calls no tools and read `message.model` from its
-  task-output transcript. Probe a role whose two files resolve to
-  different models: an `inherit` that resolves to the role's Claude pin
-  proves nothing.
+- `claude plugin validate --json .`, piped into
+  `python3 -I .gitea/validate-plugin/check.py` — after any manifest, hook,
+  skill or agent change. CI runs it too, after `make test`, with the CLI
+  version `package.json` beside `check.py` pins; `make gate` and the git
+  hooks do not. It fails on any error or unfinished check, and unless the
+  warnings are exactly those `check.py` lists. To bump the pin, edit the
+  version, run `npm install --package-lock-only --force
+  --registry=https://registry.npmjs.org/` in that directory (`--force`
+  for a machine that is not linux-x64), and where the new CLI words a
+  warning differently, update the list and the report in
+  `tests/test_validate_plugin.py`. The CLI does not check which role file
+  a session loads: to confirm that, dispatch a role with a probe that
+  calls no tools and read `message.model` from its task-output transcript.
+  Probe a role whose two files resolve to different models: an `inherit`
+  that resolves to the role's Claude pin proves nothing.
 - `agy plugin validate .` — after any manifest, hook, skill or agent
   change. Must pass with zero errors. Expected multi-tool warnings: root
   `AGENTS.md`, `GEMINI.md` and `hooks/hooks.json` (all intentionally for

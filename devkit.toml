@@ -6,7 +6,7 @@ version = "v0.14.0"
 commit = "bf1269bbf462881ccde7c55797673d2cbe4c577f"
 
 [python.duplication]
-paths = ["hooks", "scripts", "tests"]
+paths = ["hooks", "scripts", "tests", ".gitea/validate-plugin"]
 
 [[python.duplication.accepted]]
 files = ["hooks/commit_guard.py", "hooks/tea_guard.py"]
