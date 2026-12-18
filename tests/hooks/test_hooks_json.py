@@ -867,7 +867,7 @@ _REGISTERED_GUARDS = [("claude", c) for _, _, c in _GUARDS] + [
 @pytest.fixture
 def no_python3(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A directory to be the whole PATH: what the wrappers need, no python3."""
-    path = tmp_path_factory.mktemp('no"python3\\')
+    path = tmp_path_factory.mktemp('no"python3\t\\')
     for tool in ("sh", "bash", "cat", "dirname"):
         found = shutil.which(tool)
         assert found, tool
@@ -962,6 +962,8 @@ def _denials(
     return reasons
 
 
+# What a failing python3 prints must not reach the client beside a denial.
+_FAILING_PYTHON3 = "#!/bin/sh\necho stand-in\necho stand-in >&2\nexit 1\n"
 # What each python3 that gives no verdict is, and the status bash reports.
 _BAD_PYTHON3 = [("missing", 127), ("not-executable", 126), ("exits-1", 1)]
 
@@ -979,18 +981,14 @@ def test_a_guard_denies_when_python_gives_no_verdict(
     # No interpreter to run hook_lib, or one that fails, so bash writes the
     # envelope itself; the probe and each recorded payload shape must all be
     # refused, the reason must keep step with FLOOR, name the status, the
-    # wrapper and the python3 found. The directory's name holds a quote and
-    # a backslash, which the envelope must not let break the JSON.
+    # wrapper and the python3 found. The directory's name holds a quote, a
+    # tab and a backslash, which must not break the envelope's JSON.
     found = "missing"
     if state != "missing":
         stand_in = no_python3 / "python3"
-        # What a failing python3 printed must not reach the client beside
-        # the denial.
-        stand_in.write_text(
-            "#!/bin/sh\necho stand-in\necho stand-in >&2\nexit 1\n"
-        )
+        stand_in.write_text(_FAILING_PYTHON3)
         stand_in.chmod(0o755 if state == "exits-1" else 0o644)
-        found = re.sub(r'["\\]', "_", str(stand_in))
+        found = re.sub(r'["\t\\]', "_", str(stand_in))
     script = _script_of(kind, command)
     for reason in _denials(kind, command, tmp_path, path=no_python3):
         assert _FLOOR_TEXT in reason, reason
@@ -1175,12 +1173,18 @@ def test_the_install_check_exits_quietly_without_python3(
     assert out == ""
 
 
-@pytest.mark.parametrize("kind", ["claude", "agy"])
-def test_session_context_without_python3(
-    kind: str, no_python3: Path, tmp_path: Path
+@pytest.mark.parametrize(
+    ("kind", "failing"), [("claude", False), ("claude", True), ("agy", False)]
+)
+def test_session_context_without_a_working_python3(
+    kind: str, failing: bool, no_python3: Path, tmp_path: Path
 ) -> None:
     # Only Antigravity's envelope needs Python: the other branch still
-    # prints the context verbatim.
+    # prints the context verbatim, also with a python3 that fails.
+    if failing:
+        stand_in = no_python3 / "python3"
+        stand_in.write_text(_FAILING_PYTHON3)
+        stand_in.chmod(0o755)
     if kind == "claude":
         command, cwd = _registered("session-context.sh"), tmp_path
         payload = _CODEX_PAYLOADS["SessionStart"]

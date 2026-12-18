@@ -26,9 +26,9 @@ that can break silently.
 
 - **No hook — and no script a skill fires — ships without its tests.**
   A guard that crashes refuses every call that reaches it, in every
-  repository, and one that wrongly passes a call is silent; the tests are
-  what notices either. Test what a guard denies _and_ what it deliberately
-  lets through.
+  repository, and one that wrongly passes a call is silent: only the tests
+  notice that. Test what a guard denies _and_ what it deliberately lets
+  through.
 - Hooks are stdlib-only Python behind a bash wrapper, which for the
   Bash guards is also a prefilter, and fail open on any payload they
   cannot parse. Never block a call you cannot read.

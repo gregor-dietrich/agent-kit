@@ -251,22 +251,22 @@ guard, the exit status and the `python3` it found. Without a working
 Antigravity gets no session context; Claude Code and Codex still do.
 
 In each case every file edit and most shell commands can be refused, so
-repair it outside the session. In the project's directory, run the `python3`
-the message names:
+repair it outside the session. In the project's directory (under
+Antigravity, the plugin's), run the `python3` the message names:
 
 ```sh
-/path/to/python3 -E -s -c 'import html, json, shlex, sys; print(sys.version)'
+/path/to/python3 -I -c 'import html, json, shlex, sys; print(sys.version)'
 ```
 
 If it is missing, fails or prints less than 3.10, install or repair Python,
 and restart the client if its `PATH` changed. (`python3 --version` proves
 less: it also works where the standard library is incomplete.) Otherwise the
-guard has a bug. Report it with its traceback, which Claude Code writes only
-to its debug log (`claude --debug`, then
+guard probably has a bug. Report it with its traceback, which Claude Code
+writes only to its debug log (`claude --debug`, then
 `~/.claude/debug/<session-id>.txt`). Until it is fixed, disable the plugin
-(`claude plugin disable agent-kit@agent-kit`, `agy plugin disable agent-kit`,
-or `codex plugin remove agent-kit@agent-kit`, since Codex cannot disable
-one) and restart the client.
+and restart the client: `claude plugin disable agent-kit@agent-kit`,
+`agy plugin disable agent-kit`, or under Codex `enabled = false` under
+`[plugins."agent-kit@agent-kit"]` in `$CODEX_HOME/config.toml`.
 
 A guard still lets a call through when it outlasts the client's hook
 timeout, when `python3` exits 0 without running it, and when its wrapper

@@ -517,10 +517,10 @@ def deny(reason: str) -> NoReturn:
 # this check on any 3.8+; the check, placed before the first def of a hook's
 # own, is what each entry point hits instead, and it names the interpreter
 # it found. A payload it cannot read still passes, and so does a SessionStart
-# hook's, which has no tool call to refuse. A python3 that never gets here
-# and a guard that crashes are denied from bash by deny-without-verdict.sh,
-# which holds its own copy of the floor, the envelopes and the client
-# markers.
+# hook's, which has no tool call to refuse. A python3 that fails before it
+# gets here and a guard that crashes are denied from bash by
+# deny-without-verdict.sh, which holds its own copy of the floor, the
+# envelopes and the client markers.
 FLOOR = (3, 10)
 if sys.version_info < FLOOR:
     _floor_payload = read_payload()
@@ -532,9 +532,9 @@ if sys.version_info < FLOOR:
     deny(
         f"agent-kit's hooks need Python {FLOOR[0]}.{FLOOR[1]} or newer, but "
         f"python3 here is {sys.version.split()[0]} ({sys.executable}). Ask "
-        "the user to put a newer python3 first on PATH; until then this "
-        "guard refuses each call that reaches it rather than letting it "
-        "through unchecked."
+        "the user to put a newer python3 first on PATH. Until then this "
+        "guard refuses each call that reaches it: stop, do not work around "
+        "it, and do not disable the plugin yourself."
     )
 
 
