@@ -108,8 +108,11 @@ guess presented as a diagnosis is worse than no diagnosis.
    simply does not move the coverage number. That suite may sit outside
    the gates, so run it to see the test fail first. Where no suite reaches
    the code yet, say so as a test gap, not as the not-expressible exit.
-2. **One change.** No bundled refactor, no "while I'm here" cleanup —
-   those are separate commits at best and separate PRs at worst.
+2. **One change.** The change closes the cause and every instance of it:
+   search for the same defect in parallel implementations and sibling
+   modules, and fix it there too. No bundled refactor, no "while I'm
+   here" cleanup — those are separate commits at best and separate PRs at
+   worst.
 3. **Verify with the real gate**, not by inspection: the project's fast
    gate, and the gate its rules require for this change (the
    `agent-kit:push-gate` skill, "Which gate"). Never read a gate's exit

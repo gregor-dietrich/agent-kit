@@ -714,6 +714,16 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
             id="plan-run-reports-an-unknown-base",
         ),
         pytest.param(
+            "skills/debugging/SKILL.md",
+            "The change closes the cause and every instance of it",
+            id="debugging-fix-closes-every-instance",
+        ),
+        pytest.param(
+            "skills/ai-review/SKILL.md",
+            "it says that no adversarial verification ran",
+            id="review-comment-names-a-skipped-stage-2",
+        ),
+        pytest.param(
             "skills/plan-run/SKILL.md",
             "ask the operator for the missing text rather than writing it here",
             id="plan-run-asks-for-unresolved-texts",
