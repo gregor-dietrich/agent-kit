@@ -2,13 +2,13 @@
 
 Runs the real hook — the bash prefilter wrapper plus ``tea_guard.py`` —
 as a subprocess with crafted tool JSON. Load-bearing like every hook's
-pin: a crashed PreToolUse hook fails OPEN in the harness, so a
-broken guard denies nothing and nothing else would notice. (The guard
-exists because tea's single-entity views silently omit comments, which has
-shipped work against a diagnosis already recorded on its own issue, and
-because a closing keyword before an issue reference in posted text closes
-that issue wherever it stands; and because a posted text is copied into
-notification mail, so a credential in it cannot be taken back.)
+pin: a crashed guard refuses every call that reaches it, and one that
+wrongly passes a call is silent, so these tests are what notices a broken
+guard. (The guard exists because tea's single-entity views silently omit
+comments, which has shipped work against a diagnosis already recorded on its
+own issue, and because a closing keyword before an issue reference in posted
+text closes that issue wherever it stands; and because a posted text is
+copied into notification mail, so a credential in it cannot be taken back.)
 """
 
 import json

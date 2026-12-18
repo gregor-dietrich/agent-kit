@@ -5,9 +5,9 @@ routes a review found around an earlier fragment-counting version:
 partial-marker Edits, compound edits whose global marker counts net to
 zero, and secondary-checkout / worktree paths.
 
-These tests are load-bearing: a crashed PreToolUse hook fails OPEN in the
-harness (only exit 2 or an emitted deny payload blocks), so a broken guard
-denies nothing and nothing else would notice.
+These tests are load-bearing: a crashed guard refuses every call that
+reaches it, and one that wrongly passes a call is silent, so these tests
+are what notices a broken guard.
 """
 
 import json
@@ -267,7 +267,7 @@ def test_empty_old_string_on_a_written_log_is_allowed(tmp_path: Path) -> None:
 
 
 def test_undecodable_log_still_vets_a_flip(tmp_path: Path) -> None:
-    # A UnicodeDecodeError crashed the hook, and a crashed hook fails open.
+    # A UnicodeDecodeError would crash the guard, which refuses every edit.
     doc = tmp_path / "docs" / "decisions.md"
     doc.parent.mkdir(parents=True)
     doc.write_bytes(_DOC.encode().replace(b"draft one", b"Caf\xe9"))

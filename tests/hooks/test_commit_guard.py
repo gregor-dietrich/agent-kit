@@ -2,11 +2,11 @@
 
 Runs the real hook — the bash prefilter wrapper plus ``commit_guard.py`` —
 as a subprocess with crafted tool JSON. Load-bearing like every hook's
-pin: a crashed PreToolUse hook fails OPEN in the harness, so a broken
-guard denies nothing and nothing else would notice. (The guard exists
-because a closing keyword before an issue reference closes that issue
-wherever it stands, a commit message included, and a commit message admits
-no deliberate ``Closes #N`` line.)
+pin: a crashed guard refuses every call that reaches it, and one that
+wrongly passes a call is silent, so these tests are what notices a broken
+guard. (The guard exists because a closing keyword before an issue reference
+closes that issue wherever it stands, a commit message included, and a
+commit message admits no deliberate ``Closes #N`` line.)
 """
 
 import json

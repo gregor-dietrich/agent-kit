@@ -1,9 +1,9 @@
 """Registration pins for hooks/hooks.json (Claude/Codex) and hooks.json (Agy).
 
-A hook that is registered but cannot start fails open exactly like one
-that crashes, so the wiring is pinned as carefully as the guards. The
-``python3_dir`` and ``hostile`` fixtures these tests use are shared with
-``tests/scripts`` and live in ``tests/conftest.py``.
+A hook that is registered but cannot start lets the call proceed, as a
+client does for one that crashes, so the wiring is pinned as carefully as
+the guards. The ``python3_dir`` and ``hostile`` fixtures these tests use
+are shared with ``tests/scripts`` and live in ``tests/conftest.py``.
 """
 
 import json
@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from bash_hook import NO_VERDICT
 
 import hook_lib
 import install_check
@@ -181,11 +182,15 @@ def _run_guard_cmd(
     path_prefix: Path | None = None,
     extra_env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Run *command* on *payload*; return the decision it printed."""
+    """Run *command* on *payload*; return the decision the guard printed.
+
+    The wrapper's own denial, for a guard that crashed, is not one.
+    """
     result = _run_guard_proc(
         command, run_cwd, root, payload, path_prefix, extra_env
     )
     assert result.returncode == 0, result.stderr
+    assert NO_VERDICT not in result.stdout, result.stderr
     return json.loads(result.stdout)
 
 
@@ -218,8 +223,8 @@ def test_the_registered_command_denies_end_to_end(
     event: str, matcher: str, command: str, tmp_path: Path
 ) -> None:
     # A hook that cannot start, or whose prefilter drops what it should
-    # pass on, would fail open in a session and in silence — here it fails
-    # the test.
+    # pass on, would let a call through in a session and in silence — here it
+    # fails the test.
     _run_guard(matcher, command, tmp_path)
 
 
@@ -233,9 +238,9 @@ def test_the_registered_command_ignores_a_hostile_python_environment(
 ) -> None:
     # Each case stops or hijacks a Python started without -E -s (a
     # stdlib-named module on PYTHONPATH, a bad PYTHONHOME, a raising
-    # usercustomize in the user site), so the hook would give no decision
-    # and the guarded call would proceed, in silence. Started with -E -s,
-    # it still reaches its verdict.
+    # usercustomize in the user site), so the guard would give no verdict
+    # and its wrapper would refuse every call. Started with -E -s, it still
+    # reaches its verdict.
     env, prefix = hostile
     _run_guard(matcher, command, tmp_path, prefix, env)
 
@@ -251,9 +256,10 @@ def test_the_registered_command_holds_the_python_floor(
     python3_dir: Callable[[str], Path],
 ) -> None:
     # The hooks run under whatever python3 a client finds first on PATH,
-    # not under this venv's. Below the floor a guard cannot even import,
-    # and a crash fails open, so each must deny naming the floor; at the
-    # floor each must reach its own verdict, which keeps the floor honest.
+    # not under this venv's. Below the floor each must deny from hook_lib's
+    # own check, which names the interpreter it found, not by crashing; at
+    # the floor each must reach its own verdict, which keeps the floor
+    # honest.
     reason = _run_guard(matcher, command, tmp_path, python3_dir(version))
     below = tuple(map(int, version.split("."))) < hook_lib.FLOOR
     assert (_FLOOR_TEXT in reason) == below, reason
@@ -738,7 +744,7 @@ def test_antigravity_registered_command_ignores_a_hostile_python_environment(
     hostile: tuple[dict[str, str], Path | None],
 ) -> None:
     # Same as the Claude registrations: none of these environments may
-    # crash a guard open.
+    # break a guard.
     env, prefix = hostile
     _run_agy_guard(command, tmp_path, prefix, env)
 
@@ -850,7 +856,7 @@ def test_antigravity_session_start_below_floor_exits_quietly(
     assert (result.returncode, result.stdout) == (0, ""), result.stderr
 
 
-# --- no python3 on PATH ------------------------------------------------------
+# --- a guard that ends without a verdict -------------------------------------
 
 # "claude" is the hooks/hooks.json registration, which Codex shares.
 _REGISTERED_GUARDS = [("claude", c) for _, _, c in _GUARDS] + [
@@ -926,21 +932,92 @@ def _deny_reason(kind: str, result: subprocess.CompletedProcess[str]) -> str:
     return _checked_reason(kind, json.loads(result.stdout))
 
 
+# What each python3 that gives no verdict is, and the status bash reports.
+_BAD_PYTHON3 = [("missing", 127), ("not-executable", 126), ("exits-1", 1)]
+
+
+def _python3_path(base: Path, state: str, tmp_path: Path) -> Path:
+    """A PATH directory like *base*, plus a python3 in *state*."""
+    path = tmp_path / f"path-{state}"
+    path.mkdir()
+    for tool in base.iterdir():
+        (path / tool.name).symlink_to(tool)
+    if state != "missing":
+        stand_in = path / "python3"
+        stand_in.write_text("#!/bin/sh\necho stand-in >&2\nexit 1\n")
+        stand_in.chmod(0o755 if state == "exits-1" else 0o644)
+    return path
+
+
+@pytest.mark.parametrize(("state", "status"), _BAD_PYTHON3)
 @pytest.mark.parametrize(("kind", "command"), _REGISTERED_GUARDS)
-def test_a_guard_denies_without_python3(
-    kind: str, command: str, tmp_path: Path, no_python3: Path
+def test_a_guard_denies_when_python_gives_no_verdict(
+    kind: str,
+    command: str,
+    state: str,
+    status: int,
+    tmp_path: Path,
+    no_python3: Path,
 ) -> None:
-    # No interpreter to run hook_lib, so bash writes the envelope itself; the
-    # probe and each recorded payload shape must all be refused, and the
-    # reason must keep step with FLOOR.
+    # No interpreter to run hook_lib, or one that fails, so bash writes the
+    # envelope itself; the probe and each recorded payload shape must all be
+    # refused, the reason must keep step with FLOOR and name the status.
+    path = _python3_path(no_python3, state, tmp_path)
     script = _script_of(kind, command)
     for i, payload in enumerate(_payloads(kind, script, tmp_path)):
         root = tmp_path / str(i)
         root.mkdir()
-        result = _run_no_python3(kind, command, root, payload, no_python3)
+        result = _run_no_python3(kind, command, root, payload, path)
         reason = _deny_reason(kind, result)
         assert _FLOOR_TEXT in reason, reason
-        assert "no python3" in reason, reason
+        assert f"{NO_VERDICT} (exit status {status})" in reason, reason
+
+
+@pytest.mark.parametrize(("kind", "command"), _REGISTERED_GUARDS)
+def test_a_guard_that_crashes_is_denied(
+    kind: str, command: str, tmp_path: Path
+) -> None:
+    # A bug in hook_lib raises at import under a working python3: the
+    # wrapper, not the guard, must refuse the call.
+    plugin = tmp_path / "plugin"
+    shutil.copytree(
+        _ROOT / "hooks",
+        plugin / "hooks",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    (plugin / "hooks" / "hook_lib.py").write_text('raise RuntimeError("bug")\n')
+    script = _script_of(kind, command)
+    for i, payload in enumerate(_payloads(kind, script, tmp_path)):
+        root = tmp_path / str(i)
+        root.mkdir()
+        result = _run_guard_proc(
+            command,
+            root if kind == "claude" else plugin,
+            root,
+            payload,
+            extra_env={"CLAUDE_PLUGIN_ROOT": str(plugin)},
+        )
+        reason = _deny_reason(kind, result)
+        assert f"{NO_VERDICT} (exit status 1)" in reason, reason
+
+
+@pytest.mark.parametrize(("kind", "command"), _REGISTERED_GUARDS)
+def test_a_guard_passes_a_payload_it_cannot_read(
+    kind: str, command: str, tmp_path: Path
+) -> None:
+    # Where Python runs, text that is no JSON gets no verdict to deny: the
+    # guard exits 0 and the call proceeds. The probe words carry it past
+    # each prefilter, so it does reach Python.
+    script = _script_of(kind, command)
+    words = _PROBE_COMMANDS.get(script, "edit")
+    result = _run_guard_proc(
+        command,
+        tmp_path if kind == "claude" else _ROOT,
+        tmp_path,
+        f"not JSON at all: {words} and more words",
+        extra_env={"CLAUDE_PLUGIN_ROOT": str(_ROOT)},
+    )
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
 
 
 @pytest.mark.parametrize(
@@ -982,6 +1059,43 @@ def test_the_decisions_guard_denies_a_huge_payload_without_python3(
         payload["toolCall"]["args"]["Content"] = big
     result = _run_no_python3(kind, command, tmp_path, payload, no_python3)
     assert _FLOOR_TEXT in _deny_reason(kind, result)
+
+
+@pytest.mark.parametrize("kind", ["claude", "agy"])
+def test_the_decisions_wrapper_keeps_the_guards_verdict_on_a_huge_payload(
+    kind: str, tmp_path: Path
+) -> None:
+    # The wrapper reads stdin through bash: over 300 KB, with non-ASCII, a
+    # backslash and a quote in it, the guard must still judge the payload
+    # itself, so a refused status flip is its refusal and not the wrapper's.
+    command = next(
+        c
+        for k, c in _REGISTERED_GUARDS
+        if k == kind and _script_of(k, c) == "decisions-status-guard.sh"
+    )
+    pad = 'é\\"' * 100_000
+    env = {"CLAUDE_PLUGIN_ROOT": str(_ROOT)}
+    cwd = tmp_path if kind == "claude" else _ROOT
+    path_key = "file_path" if kind == "claude" else "Path"
+    results = []
+    for name in ("forbidden", "harmless"):
+        root = tmp_path / name
+        root.mkdir()
+        payload = _payloads(kind, "decisions-status-guard.sh", root)[0]
+        args = (
+            payload["tool_input"]
+            if kind == "claude"
+            else payload["toolCall"]["args"]
+        )
+        args["padding"] = pad
+        if name == "harmless":
+            args[path_key] = str(root / "a.txt")
+        results.append(
+            _run_guard_proc(command, cwd, root, payload, extra_env=env)
+        )
+    reason = _deny_reason(kind, results[0])
+    assert NO_VERDICT not in reason, reason
+    assert (results[1].returncode, results[1].stdout) == (0, ""), results[1]
 
 
 @pytest.mark.parametrize(

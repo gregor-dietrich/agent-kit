@@ -512,15 +512,15 @@ def deny(reason: str) -> NoReturn:
 
 # The interpreter is whatever python3 the client finds first on PATH, not
 # the test venv's, and the PEP 604 unions below (`str | None`) would be
-# evaluated when their def runs: under 3.9 importing this module raised, the
-# hook crashed, and a crashed PreToolUse hook fails OPEN — every guard
-# allowed. `from __future__ import annotations` defers them, so the import
-# reaches this check on any 3.8+; the check, placed before the first def of
-# a hook's own, is what each entry point hits instead. A payload it cannot
-# read still passes, and so does a SessionStart hook's, which
-# has no tool call to refuse. A missing python3 is denied from bash by
-# deny-without-python3.sh, which holds its own copy of the floor, the
-# envelopes and the client markers.
+# evaluated when their def runs: under 3.9 importing this module would raise.
+# `from __future__ import annotations` defers them, so the import reaches
+# this check on any 3.8+; the check, placed before the first def of a hook's
+# own, is what each entry point hits instead, and it names the interpreter
+# it found. A payload it cannot read still passes, and so does a SessionStart
+# hook's, which has no tool call to refuse. A python3 that never gets here
+# and a guard that crashes are denied from bash by deny-without-verdict.sh,
+# which holds its own copy of the floor, the envelopes and the client
+# markers.
 FLOOR = (3, 10)
 if sys.version_info < FLOOR:
     _floor_payload = read_payload()

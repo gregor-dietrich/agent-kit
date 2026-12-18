@@ -140,8 +140,9 @@ in the shell commands of past agent sessions says only that they are rare:
 the slip this rule exists for turned up there once.
 
 Behavior is pinned by tests/hooks/test_pipe_status_guard.py — a crashed
-PreToolUse hook fails OPEN in the harness, so those tests are what notices
-a broken guard. Shared plumbing and the shell tokenizer live in hook_lib.py.
+guard refuses every call that reaches it, and one that wrongly passes a
+call is silent, so those tests are what notices a broken guard. Shared
+plumbing and the shell tokenizer live in hook_lib.py.
 """
 
 import os

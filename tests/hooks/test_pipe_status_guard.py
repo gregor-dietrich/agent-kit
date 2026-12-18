@@ -2,8 +2,9 @@
 
 Runs the real hook — the bash prefilter wrapper plus ``pipe_status_guard.py``
 — as a subprocess with crafted tool JSON. Load-bearing like every hook's
-pin: a crashed PreToolUse hook fails OPEN in the harness, so a broken guard
-denies nothing and nothing else would notice.
+pin: a crashed guard refuses every call that reaches it, and one that
+wrongly passes a call is silent, so these tests are what notices a broken
+guard.
 
 The guard exists because ``make test | tail`` reports **tail's** exit status,
 so a red gate reads as green — a trap that prose already named and that
@@ -415,7 +416,7 @@ def test_gate_behind_a_prefix_program_is_denied() -> None:
 
 
 def test_unbalanced_quotes_fail_open() -> None:
-    # An unparseable command is never blocked (every hook here fails open).
+    # A guard never blocks a command it cannot parse.
     assert not _denied("make test | tail -5 'unclosed")
 
 

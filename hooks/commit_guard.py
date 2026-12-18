@@ -40,9 +40,9 @@ composes.
 
 Behavior is pinned by tests/hooks/test_commit_guard.py and, for the text
 forms it shares with the tea guard, tests/hooks/test_text_forms.py — a
-crashed PreToolUse hook fails OPEN in the harness, so those tests are what
-notices a broken guard. Shared plumbing and the shell tokenizer live in
-hook_lib.py.
+crashed guard refuses every call that reaches it, and one that wrongly
+passes a call is silent, so those tests are what notices a broken guard.
+Shared plumbing and the shell tokenizer live in hook_lib.py.
 """
 
 import re
