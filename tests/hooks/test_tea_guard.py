@@ -240,3 +240,80 @@ def test_apostrophes_in_comments_do_not_hide_a_read() -> None:
 )
 def test_reworded_and_unrelated_text_is_allowed(command: str) -> None:
     assert _reason(command) == ""
+
+
+# --- writes must not carry what looks like a credential ---------------------
+
+# Built from parts at run time, so that no scan of the tree finds one.
+_TOKEN = "ghp_" + "aB3" * 12
+_VALUE = "Zq8" * 8
+_KEY = "-----BEGIN " + "RSA PRIVATE" + " KEY-----"
+
+
+@pytest.mark.parametrize(
+    ("command", "kind", "planted"),
+    [
+        (f'tea comment 5 "leaked {_TOKEN} here"', "a token", _TOKEN),
+        (f'tea comment 5 "key:\n{_KEY}"', "a private key", _KEY),
+        (
+            f'tea comment 5 "Authorization: Bearer {_VALUE}"',
+            "an Authorization or Cookie header",
+            _VALUE,
+        ),
+        (
+            f'tea comment 5 "Cookie: session={_VALUE}"',
+            "an Authorization or Cookie header",
+            _VALUE,
+        ),
+        (
+            f'tea comment 5 "password={_VALUE}"',
+            "a token, secret, password or key value",
+            _VALUE,
+        ),
+        (
+            _HEREDOC.format(delim="'EOF'", body=f"see\nsk-{_VALUE}\nthere"),
+            "a token",
+            _VALUE,
+        ),
+        (
+            f'tea pulls create --description "glpat-{_VALUE}"',
+            "a token",
+            _VALUE,
+        ),
+        (f'tea pulls create -t "x {_TOKEN}"', "a token", _TOKEN),
+        (f'tea pr reply 5 "{_TOKEN}"', "a token", _TOKEN),
+    ],
+)
+def test_a_credential_is_denied(command: str, kind: str, planted: str) -> None:
+    reason = _reason(command)
+    assert f"post what looks like {kind}" in reason
+    assert planted not in reason
+
+
+def test_a_credential_is_denied_through_the_antigravity_payload() -> None:
+    out = run_agy_command_hook(_HOOK, f'tea comment 5 "{_TOKEN}"')
+    parsed = json.loads(out)
+    assert parsed["decision"] == "deny"
+    assert "a token" in parsed["reason"]
+    assert _TOKEN not in parsed["reason"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'tea comment 5 "ghp_, gho_, github_pat_, glpat-, sk- and xox"',
+        'tea comment 5 "a ghp_ token and a glpat- token"',
+        _HEREDOC.format(delim="'EOF'", body="token: ${{ secrets.X }}"),
+        _HEREDOC.format(delim="'EOF'", body="Authorization: Basic $auth"),
+        _HEREDOC.format(delim="'EOF'", body="password=$PASSWORD_FROM_ENV_X"),
+        'tea comment 5 "token=<redacted from the log>"',
+        'tea comment 5 "password=****************"',
+        'tea comment 5 "key: (the key is in the vault, line 3)"',
+        'tea comment 5 "password=hunter2"',
+        f'tea issues create --title "x" --description "{_TOKEN}"',
+        'tea comment 5 "the Authorization header is missing"',
+        'tea comment 5 "the Cookie header: it is set by the server"',
+    ],
+)
+def test_text_without_a_credential_is_allowed(command: str) -> None:
+    assert _reason(command) == ""

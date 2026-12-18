@@ -2,8 +2,9 @@
 # PreToolUse prefilter for the Bash tea guard. The rules (a single-entity
 # issue/PR read must carry --comments — every other tea view hides them;
 # a comment or PR write must not carry a closing or reopen keyword before
-# an issue reference, nor text the guard cannot read) live in tea_guard.py,
-# pinned by tests/hooks/test_tea_guard.py and tests/hooks/test_text_forms.py.
+# an issue reference, what looks like a credential, nor text the guard
+# cannot read) live in tea_guard.py, pinned by tests/hooks/test_tea_guard.py
+# and tests/hooks/test_text_forms.py.
 # This wrapper keeps the hot path cheap: commands that never mention
 # tea — the vast majority — exit here without paying an interpreter spawn.
 # Conservative by construction: any mention at all falls through to the

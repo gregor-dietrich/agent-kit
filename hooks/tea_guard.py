@@ -17,13 +17,19 @@ reject|reply|merge``) carrying one is denied, and so is one whose text the
 guard cannot read (an expansion, ``--description-file``, a comment with no
 body argument): a call it has read but cannot model is denied. The one
 admitted form is a line holding only ``Closes #N`` in a PR description.
-Text holding a ``$`` or a backtick outside a quoted heredoc is denied even
-where the shell would leave it literal; ``hook_lib.unreadable`` holds the
-rule and its scope (every argument of a guarded write here).
+A text holding what looks like a credential (a token with a known
+prefix, a private key block, an ``Authorization`` or ``Cookie`` header with
+its value, ``token``, ``secret``, ``password`` or ``key`` set to a value) is
+denied too; the reason names the kind and never the value. Text holding a
+``$`` or a backtick outside a quoted heredoc is denied even where the shell
+would leave it literal; ``hook_lib.unreadable`` holds the rule and its scope
+(every argument of a guarded write here).
 
-Accepted limits: the guard catches ordinary posting, not a determined
-bypass, and each rule added to its shell reading is one more place for it
-to disagree with the shell. Not seen: a ``tea`` call inside an inner shell
+Accepted limits: a credential under 16 characters, one that opens like a
+variable or a placeholder, and a token format the list lacks all pass. The
+guard catches ordinary posting, not a determined bypass, and each rule
+added to its shell reading is one more place for it to disagree with the
+shell. Not seen: a ``tea`` call inside an inner shell
 (``bash -c '...'``), in backticks, as the condition of ``if``, ``while`` or
 ``until``, or behind a wrapper the shared prefix list lacks (``timeout 30
 tea ...``); ``eval``; a shell function's body; a command word, group or
@@ -93,6 +99,26 @@ PULL_ADMITTING = {"create", "c", "edit", "e"}
 DESCRIPTION_FLAGS = {"-d", "--description"}
 DESCRIPTION_PREFIXES = ("-d=", "--description=")
 _CLOSES_LINE = re.compile(r"^[ \t]*Closes #\d+[ \t]*$", re.MULTILINE)
+# What a credential looks like in posted text, by the kind a denial names.
+# Not exhaustive and does not need to be. A value is 16 or more characters
+# and does not open like a variable or a placeholder ($, <, {, (, [, *).
+_VALUE = r"[^\s\"'`$<{(\[*][^\s\"'`]{15,}"
+CREDENTIALS = {
+    "a token": re.compile(
+        r"\b(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[abeoprs]-)"
+        r"[A-Za-z0-9_-]{16,}"
+    ),
+    "a private key": re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"),
+    "an Authorization or Cookie header": re.compile(
+        r"\b(?:Authorization[\"'`]?\s*:\s*[\"'`]?(?:[A-Za-z]+\s+)?"
+        r"|(?:Set-)?Cookie[\"'`]?\s*:\s*[\"'`]?[^\s=;]+=)" + _VALUE,
+        re.IGNORECASE,
+    ),
+    "a token, secret, password or key value": re.compile(
+        r"(?:token|secret|password|key)[\"'`]?\s*[=:]\s*[\"'`]?" + _VALUE,
+        re.IGNORECASE,
+    ),
+}
 
 _KEYWORD_MSG = (
     "This tea call would post {found!r}: a closing or reopen keyword "
@@ -119,6 +145,13 @@ _NO_BODY_MSG = (
     "stdin or an editor, which the guard cannot read. Pass the body as an "
     "argument, as a quoted heredoc if it is long: tea comment <n> "
     "\"$(cat <<'EOF' ... EOF)\"."
+)
+_CREDENTIAL_MSG = (
+    "This tea call would post what looks like {kind}. A posted text is "
+    "copied into notification mail, so deleting it later does not take a "
+    "credential back. Name the file, the line and the kind of secret "
+    "instead of the value, and tell the operator where it is. If it is "
+    "only an example, shorten its value below 16 characters."
 )
 
 
@@ -185,6 +218,9 @@ def _check_write(group: str, rest: list[str], bodies: list[str]) -> None:
             deny(_NO_BODY_MSG)
         texts.append(" ".join(_posted(pos[1:], bodies, admit=False)))
     for text in texts:
+        for kind, pattern in CREDENTIALS.items():
+            if pattern.search(text):
+                deny(_CREDENTIAL_MSG.format(kind=kind))
         if found := CLOSING_KEYWORD.search(text):
             deny(_KEYWORD_MSG.format(found=found.group(0)))
 
