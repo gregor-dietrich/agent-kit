@@ -47,10 +47,9 @@ Present a numbered list, one line per item:
 N. [category] finding → [destination] proposed change
 ```
 
-Save the same report to `.plans/wrap-up-YYYY-MM-DD-HHMM.md`, then
-**stop and wait**. The report is never committed: create
-`.plans/.gitignore` first where it is missing, as
-`/agent-kit:plan-create`, "The plan", sets out.
+Keep `.plans/` ignored as `/agent-kit:plan-create`, "The plan", sets out,
+save the same report to `.plans/wrap-up-YYYY-MM-DD-HHMM.md`, then **stop
+and wait**.
 
 ## Destinations
 

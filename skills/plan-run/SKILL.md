@@ -81,7 +81,7 @@ A plan is working state and the tree moves under it. Before executing:
   `--comments`: every other single-issue view silently omits them, and the
   tea guard denies a read without the flag). A `/agent-kit:plan-create`
   plan, whether a `.plans/` file or a `<proposed_plan>` block that skill
-  emitted in this conversation, carries the six elements it requires
+  emitted in this conversation, carries the elements it requires
   ("The plan"); a missing one other than the base — no work items, no
   testing story, no stated open questions — hands back to
   `/agent-kit:plan-create` rather than being filled in here. A
@@ -91,7 +91,7 @@ A plan is working state and the tree moves under it. Before executing:
   operator for the missing text rather than writing it here. Any other
   `<proposed_plan>` block, such as one Codex's plan mode wrote on its
   own or one pasted in, is a decision just made in conversation. Such a
-  decision and an issue do not carry the six by construction, so derive
+  decision and an issue do not carry them by construction, so derive
   the work items and the testing story, or confirm the ones they list,
   before Stage 1 and say that you did. Never rebuild a plan from memory
   or a summary of one: a session that no longer holds the block or the
@@ -105,13 +105,12 @@ A plan is working state and the tree moves under it. Before executing:
   before the step that needs it, and followed only once the operator
   confirms it. A confirmation of that item already given in this
   session, as `/agent-kit:next` Stage 1 gives one, counts;
-- check what has changed since the plan was written, from the base it
-  records (`<plan-base>`): `git log --oneline <plan-base>..HEAD`, and
-  `git diff --stat <plan-base> --` with the files the plan names and the
-  decisions log, if the project keeps one. Where the plan records no
-  base, or one this checkout cannot resolve, read `git log` for the files
-  it names and check whether any has moved; the report says the base was
-  unknown;
+- check what has changed since the plan was written, its own commits
+  aside, from the base it records (`<plan-base>`): `git log --oneline
+  <plan-base>..HEAD`, and `git diff --stat <plan-base> --` with the
+  files it names. Without a commit hash this checkout can resolve, read
+  those files' `git log` since the plan's or issue's date, and say that
+  the base was unknown;
 - re-check the project's decisions log, if it keeps one, for an entry the
   plan would now contradict;
 - confirm the landing branch: commit on the branch that is checked out;

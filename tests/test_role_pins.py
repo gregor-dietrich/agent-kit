@@ -695,12 +695,12 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/plan-create/SKILL.md",
-            "create `.plans/.gitignore` holding the single line `*`",
-            id="plans-directory-ignores-itself",
+            "where `git check-ignore -q .plans/<slug>.md` exits 1, add",
+            id="plans-ignored-without-a-tracked-change",
         ),
         pytest.param(
             "skills/wrap-up/SKILL.md",
-            "create `.plans/.gitignore` first where it is missing",
+            "Keep `.plans/` ignored as `/agent-kit:plan-create`",
             id="wrap-up-keeps-plans-ignored",
         ),
         pytest.param(
@@ -710,7 +710,7 @@ def test_each_dispatching_skill_points_at_the_pin_contract(
         ),
         pytest.param(
             "skills/plan-run/SKILL.md",
-            "the report says the base was unknown",
+            "say that the base was unknown",
             id="plan-run-reports-an-unknown-base",
         ),
         pytest.param(

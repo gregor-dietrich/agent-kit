@@ -44,7 +44,7 @@ an explicit stance. Three stances have earned their place:
 
 Dispatch count by mode:
 
-- **`quick`** — skipped. Say so explicitly in the Stage 5 cost report.
+- **`quick`** — skipped.
 - **`standard`** — 1 verifier over the pooled findings, and it MUST still
   be given a stance explicitly: the one the diff's risk earns (a
   risk-carrying path → attacker; a refactor, or a change to a
@@ -241,6 +241,8 @@ Decided against, with the reason, so the proposals do not return:
 - **Operator confirmation of every new normative wording a fix writes.**
   In a skill repo nearly every fix is wording, so it would ask on nearly
   every fix. Stating what each fix adds keeps it reviewable.
+- **A Stage 2 verifier for `quick` reviews.** It would add a dispatch to
+  every small review; the PR comment says that none ran instead.
 - **A separate pre-push review skill looping fresh reviewer passes with
   `--fixup` and autosquash.** It overlaps `next --review` and Stage 4 and
   multiplies reviewer spend; Stage 4's fix pass runs once, not in a loop.

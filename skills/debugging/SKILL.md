@@ -110,8 +110,9 @@ guess presented as a diagnosis is worse than no diagnosis.
    the code yet, say so as a test gap, not as the not-expressible exit.
 2. **One change.** The change closes the cause and every instance of it:
    search for the same defect in parallel implementations and sibling
-   modules, and fix it there too. No bundled refactor, no "while I'm
-   here" cleanup — those are separate commits at best and separate PRs at
+   modules, and fix it there too, or report it where an approval or a
+   spec sets a narrower scope. No bundled refactor, no "while I'm here"
+   cleanup — those are separate commits at best and separate PRs at
    worst.
 3. **Verify with the real gate**, not by inspection: the project's fast
    gate, and the gate its rules require for this change (the
