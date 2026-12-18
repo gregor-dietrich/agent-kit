@@ -57,7 +57,8 @@ per-file-target-version = { "tests/**" = "py313" }
 src = [".", "hooks"]
 
 [tool.ruff.lint]
-select = [
+# On top of ruff's default rules, which select would replace.
+extend-select = [
     "E",
     "F",
     "W",
@@ -73,7 +74,8 @@ select = [
     "PLW1514",
 ]
 # For PLW1514, a preview rule: an open() without encoding= follows the
-# locale. explicit-preview-rules keeps every other preview rule out.
+# locale. preview also adds some stable rules to ruff's defaults;
+# explicit-preview-rules keeps every other preview rule out.
 preview = true
 explicit-preview-rules = true
 

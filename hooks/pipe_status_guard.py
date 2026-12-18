@@ -1,4 +1,4 @@
-"""PreToolUse guard (Bash): never read an exit status the wrong way.
+r"""PreToolUse guard (Bash): never read an exit status the wrong way.
 
 Two rules: never read one through a pipe, and never read ``$?`` after a
 command substitution in the same command. The second is described after the
@@ -105,7 +105,7 @@ so is one in a ``case`` arm after ``case "$(cmd)" in``, whose pattern's
 ``)`` ends nothing. Both shells read the substitution's status in each.
 
 Let through: a ``$?`` before the substitution (``echo "rc=$? $(true)"``); a
-single-quoted or ``$'…'`` one; a backslash-escaped ``\\$?`` or ``\\$(``;
+single-quoted or ``$'…'`` one; a backslash-escaped ``\$?`` or ``\$(``;
 ``$$?`` (the PID and a literal ``?``); a ``$?`` in a comment or a heredoc
 body, which are data; a ``$?`` in a separate command from the substitution
 (``out=$(make test); rc=$?``, ``out=$(make test) || echo $?``), the idiomatic
@@ -352,7 +352,7 @@ def _split_punctuation(tokens: list[str]) -> Iterator[str]:
 
 
 def _pipelines(text: str) -> list[tuple[list[list[str]], str]]:
-    """Split *text* into (pipeline, control_op) pairs.
+    r"""Split *text* into (pipeline, control_op) pairs.
 
     A pipeline is its list of ``|``-separated segments, each a token list.
     The tokenizer works line by line — a newline IS a command separator, so

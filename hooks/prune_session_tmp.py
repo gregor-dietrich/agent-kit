@@ -250,7 +250,7 @@ def main() -> None:
         for fd in fds:
             try:
                 prune(fd, keep, cutoff)
-            except Exception:  # noqa: S112 - the next root still runs
+            except Exception:  # noqa: BLE001, S112 - the next root still runs
                 continue
     finally:
         os._exit(0)
