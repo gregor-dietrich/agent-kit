@@ -21,7 +21,7 @@ import prune_session_tmp as pst
 
 _OLD = time.time() - 30 * 86400
 _CUTOFF = time.time() - pst.MAX_AGE_DAYS * 86400
-_TMP = "/tmp"  # noqa: S108 - the sweep fallback root, only compared
+_TMP = "/tmp"  # noqa: S108 - only resolved, never opened
 _IDS = [f"{n:08x}-abcd-4ef0-8abc-0123456789ab" for n in range(3)]
 _TEMP_ROOTS = pst.temp_roots  # the real one, however often patched
 

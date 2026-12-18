@@ -23,6 +23,7 @@ lint-shell: install ## shellcheck every tracked *.sh
 	SHELLCHECK_OPTS= .venv/bin/shellcheck --norc -- $$(git ls-files '*.sh')
 
 # -p: without it a stray pyrightconfig.json would win over pyproject.toml.
+# --pythonpath: without it pyright asks the PATH's python where to import from.
 .PHONY: lint-types
 lint: lint-types
 lint-types: install ## type-check hooks/ and scripts/ with pyright (needs node)

@@ -77,9 +77,9 @@ that can break silently.
   `AGENTS.md`. The exception is devkit, whose pin and wrapper the build
   needs.
 - Python and Markdown are hard-wrapped at 80 columns.
-- Tracked `*.sh` scripts pass shellcheck; a `disable` directive carries
-  its reason. `devkitw` is exempt: it is vendored verbatim and
-  shellchecked upstream.
+- Tracked `*.sh` scripts pass shellcheck; a `disable` directive, like a
+  `# noqa`, carries its reason. `devkitw` is exempt: it is vendored
+  verbatim and shellchecked upstream.
 
 ## Gates
 
@@ -132,15 +132,16 @@ that can break silently.
   and exits 2), and an import check holds every `hooks/*.py` and
   `scripts/*.py` import, function-level ones included, to 3.10's stdlib.
   `tests/test_release_snippet.py` needs git 2.35 or later and
-  ssh-keygen (OpenSSH 8.2 or later), and fails without them. Where
-  `/bin/bash` is a real bash 3.2 (stock macOS), `tests/scripts` runs
-  each bridge test under it, the floor both bridges' headers claim, and
-  under the PATH's bash too where that is another one; elsewhere that
-  leg is not generated and one skipped test says why, so CI, on Linux,
-  does not run it (#37).
-- `make lint` — `lint-repo`, then this project's `lint-types`: pyright
-  in standard mode over `hooks/` and `scripts/*.py` against 3.10, the
-  hooks' floor, pinned in `uv.lock` and run with the PATH's node. Then
+  ssh-keygen (OpenSSH 8.2 or later), and fails without them, as
+  `tests/test_makefile.py` does without node: it runs `lint-types` on a
+  planted error. Where `/bin/bash` is a real bash 3.2 (stock macOS),
+  `tests/scripts` runs each bridge test under it, the floor both
+  bridges' headers claim, and under the PATH's bash too where that is
+  another one; elsewhere that leg is not generated and one skipped test
+  says why, so CI, on Linux, does not run it (#37).
+- `make lint` — `lint-repo`, then this project's `lint-types`: pyright,
+  pinned in `uv.lock` and run with the PATH's node, in standard mode
+  over `hooks/` and `scripts/*.py` against 3.10, the hooks' floor. Then
   ruff (80 columns, E501 included; target py310, and py313 for
   `tests/`), vulture, and devkit's anchored-match and copy-paste gates
   (`devkit.toml`).

@@ -1,4 +1,4 @@
-# One job: devkit's Python and repository gates, then the tests.
+# One job: the lint gates, then the tests.
 # `make lint` syncs .venv from uv.lock first, through lint-shell,
 # installing the pinned uv hash-verified when devkit's cache lacks it.
 # Actions are pinned by commit SHA; the comment names the tag it resolved

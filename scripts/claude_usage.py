@@ -198,10 +198,11 @@ def _call(row: dict[str, object]) -> Call | None:
             raise Unavailable("bad iteration entry")
         if kind == "message":
             own = tuple(map(add, own, entry_counts))
-        elif advisor := _model(entry.get("model")):
-            advisors.append((advisor, entry_counts))
-        else:
+            continue
+        advisor = _model(entry.get("model"))
+        if advisor is None:
             raise Unavailable("bad advisor model")
+        advisors.append((advisor, entry_counts))
     if own != counts:
         raise Unavailable("iterations do not add up")
     return call_id, model, usage, counts, advisors

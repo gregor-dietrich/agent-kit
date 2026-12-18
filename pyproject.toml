@@ -11,7 +11,8 @@ dev = [
     # audit has nothing to audit, and the dev group is never audited.
     "pip-audit>=2.10.1",
     # Its wheel holds the whole checker. lint-types runs that with node, never
-    # the pyright command, which downloads a node where PATH has none.
+    # the pyright command, which asks PyPI for a newer version on each run and
+    # downloads a node where PATH has none.
     "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
@@ -77,8 +78,8 @@ preview = true
 explicit-preview-rules = true
 
 [tool.ruff.lint.per-file-ignores]
-# pytest asserts (S101), and each subprocess runs an argument list the test
-# itself builds (S603), naming git, make or bash as found on PATH (S607).
+# pytest asserts (S101); the tests run only commands this repository holds
+# (S603), with tools found on PATH (S607).
 "tests/**" = ["S101", "S603", "S607"]
 
 # tests/test_makefile.py pins these three: pyright exits 0 on a missing

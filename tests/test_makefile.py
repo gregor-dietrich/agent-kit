@@ -60,7 +60,7 @@ def test_a_devkit_target_runs_this_projects_own(target: str, own: str) -> None:
 
 def test_pyright_checks_both_folders_at_the_hooks_floor() -> None:
     # pyright exits 0 on a missing folder and on a setting it does not know,
-    # so a rename or a typo would switch the check off in silence.
+    # so a rename or a typo would weaken the check in silence.
     project = tomllib.loads(
         (_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     )
@@ -93,6 +93,8 @@ def test_lint_types_fails_on_a_planted_error(tmp_path: Path) -> None:
     checked = subprocess.run(
         ["bash", "-c", recipe.stdout],
         cwd=tmp_path,
+        # A set FORCE_COLOR would put escape codes into the line looked for.
+        env={**os.environ, "FORCE_COLOR": "0"},
         capture_output=True,
         text=True,
         check=False,
@@ -100,4 +102,5 @@ def test_lint_types_fails_on_a_planted_error(tmp_path: Path) -> None:
     )
     assert checked.returncode == 1, checked.stdout + checked.stderr
     for file in planted:
-        assert f'{file}:1:22 - error: "UTC"' in checked.stdout
+        line = f'{file}:1:22 - error: "UTC"'
+        assert line in checked.stdout, checked.stderr
