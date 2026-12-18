@@ -513,6 +513,35 @@ def test_shell_linters_and_native_builds_are_gates(command: str) -> None:
 @pytest.mark.parametrize(
     "command",
     [
+        "shellcheck --version | head -2",
+        "make --help | head -40",
+        "cmake --build b | grep -q warning",
+    ],
+)
+def test_a_gate_asked_about_itself_or_read_by_grep_is_allowed(
+    command: str,
+) -> None:
+    assert not _denied(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # A script may ignore the flag and run the gate.
+        "bash x.sh --help | tail",
+        "scripts/check.py --version | tail",
+        # The flag is the child's, or not the only argument.
+        "npm test -- --help | tail",
+        "make test --version | tail",
+    ],
+)
+def test_an_info_flag_elsewhere_stays_denied(command: str) -> None:
+    assert _denied(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "make test | wc -l",
         "make test | sort",
         "make test | sed 1d",

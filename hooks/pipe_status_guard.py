@@ -42,9 +42,10 @@ whose status ignores its input: the pagers and ``cat``/``tee`` family, and
 gate did (bar ``sort -c``, see below).
 
 Deliberately NOT denied: ``git log | head``-style browsing (no gate, no
-status consumed); ``cmd | grep -q x && …`` (grep is a genuine predicate, not
-a pass-through — its status is exactly what the caller wants);
-``cmd | sort -c`` (``-C``, ``--check``, ``-uc`` too), whose status says
+status consumed); ``make --version | head`` (``--help`` too), a listed gate
+asked only about itself; ``cmd | grep -q x && …`` (grep is a genuine
+predicate, not a pass-through — its status is exactly what the caller
+wants); ``cmd | sort -c`` (``-C``, ``--check``, ``-uc`` too), whose status says
 whether its input is sorted; and anything already doing it correctly via
 ``set -o pipefail`` or the ambient shell's pipe-status array.
 
@@ -69,8 +70,8 @@ segment's status in both.
 Accepted risk: the quoted string of a ``bash -c``/``zsh -c`` is never parsed
 as commands, so a gated pipeline inside one (``bash -c 'make test | tail'``)
 passes, and so do a gate run by one (``bash -c 'make test' | tail``) and an
-opt-out inside one. Writing a command that way is a deliberate choice, not
-the slip this guard catches. Two more forms pass for a different reason: a
+opt-out inside one. Past agent calls hardly ever held any of these, so the
+string is not worth parsing. Two more forms pass for a different reason: a
 group the pipeline starts with at its closing brace (``{ make test; } |
 tail``) and a loop the pipeline starts with at its closing word (``for t in
 a b; do make "$t"; done | tail``). Seeing them takes a depth count over
@@ -228,6 +229,9 @@ GATES = {
     "ctest",
     "ninja",
 }
+# Asked only about itself, a listed gate runs nothing. Not for a script:
+# `x.sh --help` may ignore the flag and run the gate.
+INFO_ARGS = (["--version"], ["--help"])
 # git subcommands that run a gate in a clone that installs git hooks
 # (pre-commit running the lint gate, pre-push the test gate), where a
 # refusal is only visible in the exit status — so `git push … | tail`
@@ -324,7 +328,9 @@ def _is_gate(name: str, raw: str, args: list[str]) -> bool:
     if name == "git":
         return git_subcommand(args)[0] in GIT_GATE_SUBCOMMANDS
     return (
-        name in GATES or name.endswith(".sh") or bool(GATE_PATH.fullmatch(raw))
+        (name in GATES and args not in INFO_ARGS)
+        or name.endswith(".sh")
+        or bool(GATE_PATH.fullmatch(raw))
     )
 
 

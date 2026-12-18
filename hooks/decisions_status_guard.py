@@ -25,7 +25,7 @@ Everything else — drafting a Proposed entry, amending prose, adding Premise/
 Guard lines — passes untouched. Markers appearing outside any ``## ADR-``
 entry are compared globally as a backstop.
 
-Accepted risk: amending an Accepted entry's prose passes, though it can widen
+Accepted risk: amending an Accepted entry's text passes, though it can widen
 what the entry closes. Recording an evaluation or a corrected premise in the
 entry it concerns is ordinary work that agents do, and a deny would stop all
 of it; code review sees a widening in the diff.
