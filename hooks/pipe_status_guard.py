@@ -139,9 +139,7 @@ guard), and each new arm is one more way to misread. That none turned up
 in the shell commands of past agent sessions says only that they are rare:
 the slip this rule exists for turned up there once.
 
-Behavior is pinned by tests/hooks/test_pipe_status_guard.py — a crashed
-guard refuses every call that reaches it, and one that wrongly passes a
-call is silent, so those tests are what notices a broken guard. Shared
+Behavior is pinned by tests/hooks/test_pipe_status_guard.py. Shared
 plumbing and the shell tokenizer live in hook_lib.py.
 """
 

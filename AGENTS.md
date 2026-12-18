@@ -45,10 +45,11 @@ that can break silently.
   fixed. So a guard exits 0 on every path that reaches a verdict. Bash
   cannot parse the payload, so there a malformed one is denied too, the one
   exception to "never block a call you cannot read". Without python3 the
-  SessionStart hooks exit quietly, except that Claude Code and Codex still
-  get the session context. Still failing open: a guard that outlasts the
-  client's hook timeout, a python3 that exits 0 without running the guard,
-  and a wrapper that fails before its Python step.
+  SessionStart hooks exit quietly, and with one that fails they exit
+  non-zero, except that Claude Code and Codex get the session context either
+  way. Still failing open: a guard that outlasts the client's hook timeout,
+  a python3 that exits 0 without running the guard, and a wrapper that
+  cannot start or itself fails.
   A call a guard _has_ read, that targets what it protects but whose
   effect it cannot model (a patch it cannot simulate, an Edit whose
   `old_string` it cannot locate), is denied: passing it is the bypass.

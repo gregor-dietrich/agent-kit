@@ -1,12 +1,10 @@
 """Behavioral pin for the Bash commit guard hook (``hooks/``).
 
 Runs the real hook — the bash prefilter wrapper plus ``commit_guard.py`` —
-as a subprocess with crafted tool JSON. Load-bearing like every hook's
-pin: a crashed guard refuses every call that reaches it, and one that
-wrongly passes a call is silent, so these tests are what notices a broken
-guard. (The guard exists because a closing keyword before an issue reference
-closes that issue wherever it stands, a commit message included, and a
-commit message admits no deliberate ``Closes #N`` line.)
+as a subprocess with crafted tool JSON. (The guard exists because a closing
+keyword before an issue reference closes that issue wherever it stands, a
+commit message included, and a commit message admits no deliberate
+``Closes #N`` line.)
 """
 
 import json
@@ -222,20 +220,6 @@ def test_a_payload_the_prefilter_does_not_match_is_ignored(
     ):
         assert run_bash_hook(_HOOK, command, **env) == ""
     assert run_bash_hook(_HOOK, "git commit -m ok", **env) == "STUB\n"
-
-
-def test_malformed_payload_fails_open() -> None:
-    # Mentions git and commit so the bash prefilter passes it through to the
-    # Python payload parse, which must exit clean and deny nothing.
-    result = subprocess.run(
-        ["bash", str(_HOOK)],
-        input="git commit, but not json",
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    )
-    assert result.stdout == ""
 
 
 def test_antigravity_run_command_payload_denies_and_allows() -> None:

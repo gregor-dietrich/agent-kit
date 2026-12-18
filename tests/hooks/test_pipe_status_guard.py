@@ -1,10 +1,7 @@
 """Behavioral pin for the Bash pipe-status guard hook (``hooks/``).
 
 Runs the real hook — the bash prefilter wrapper plus ``pipe_status_guard.py``
-— as a subprocess with crafted tool JSON. Load-bearing like every hook's
-pin: a crashed guard refuses every call that reaches it, and one that
-wrongly passes a call is silent, so these tests are what notices a broken
-guard.
+— as a subprocess with crafted tool JSON.
 
 The guard exists because ``make test | tail`` reports **tail's** exit status,
 so a red gate reads as green — a trap that prose already named and that

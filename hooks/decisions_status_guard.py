@@ -63,9 +63,7 @@ Deliberately NOT paired with a pre-commit ban on committing a Proposed entry
 premature flip to Accepted, manufacturing the rubber-stamp the rule exists
 to prevent.
 
-Behavior is pinned by tests/hooks/test_decisions_status_guard.py — a crashed
-guard refuses every call that reaches it, and one that wrongly passes a
-call is silent, so those tests are what notices a broken guard.
+Behavior is pinned by tests/hooks/test_decisions_status_guard.py.
 
 Receives tool invocation JSON on stdin. Claude Edit/Write uses
 ``tool_input.file_path``, Codex apply_patch uses ``tool_input.command``,

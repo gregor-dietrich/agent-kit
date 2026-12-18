@@ -4,10 +4,6 @@ Runs the real hook as a subprocess with crafted tool JSON, covering the
 routes a review found around an earlier fragment-counting version:
 partial-marker Edits, compound edits whose global marker counts net to
 zero, and secondary-checkout / worktree paths.
-
-These tests are load-bearing: a crashed guard refuses every call that
-reaches it, and one that wrongly passes a call is silent, so these tests
-are what notices a broken guard.
 """
 
 import json
@@ -267,7 +263,8 @@ def test_empty_old_string_on_a_written_log_is_allowed(tmp_path: Path) -> None:
 
 
 def test_undecodable_log_still_vets_a_flip(tmp_path: Path) -> None:
-    # A UnicodeDecodeError would crash the guard, which refuses every edit.
+    # A UnicodeDecodeError would crash the guard, which would refuse every
+    # edit of that log.
     doc = tmp_path / "docs" / "decisions.md"
     doc.parent.mkdir(parents=True)
     doc.write_bytes(_DOC.encode().replace(b"draft one", b"Caf\xe9"))
@@ -467,22 +464,6 @@ def test_codex_appended_accepted_entry_is_denied(tmp_path: Path) -> None:
         "@@ ## ADR-0001 — a draft\n+## ADR-0003 — new\n+**Status:** Accepted\n"
     )
     assert _denied(_patch(tmp_path, body))
-
-
-# --- a payload the guard cannot read ---------------------------------------
-
-
-def test_malformed_payload_fails_open() -> None:
-    result = subprocess.run(
-        [str(_GUARD)],
-        input="decisions.md but not json",
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0
-    assert '"deny"' not in result.stdout
 
 
 # --- patch headers: whitespace, CR, and a nested cwd ------------------------

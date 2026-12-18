@@ -245,13 +245,32 @@ floor. The pruner and the install check, SessionStart hooks with no call to
 refuse, exit quietly and do nothing, so under that `python3` they are inert.
 Where `python3` is missing from `PATH` or cannot run the guard (older than
 3.8, macOS's stub without the Command Line Tools, a broken shim), or the
-guard itself crashes, the call is refused the same way, from bash. Without
-`python3` Antigravity also gets no session context; Claude Code and Codex
-still do. In each case every file edit and most shell commands can be
-refused, so repair it outside the session: install Python, and restart the
-client if its `PATH` changed. If `python3 --version` reports 3.10 or newer,
-the guard has a bug: report it, and disable the plugin until it is fixed
-(`claude plugin disable agent-kit@agent-kit` under Claude Code).
+guard itself crashes, its wrapper refuses the call from bash, naming the
+guard, the exit status and the `python3` it found. Without a working
+`python3` the pruner and the install check do nothing either, and
+Antigravity gets no session context; Claude Code and Codex still do.
+
+In each case every file edit and most shell commands can be refused, so
+repair it outside the session. In the project's directory, run the `python3`
+the message names:
+
+```sh
+/path/to/python3 -E -s -c 'import html, json, shlex, sys; print(sys.version)'
+```
+
+If it is missing, fails or prints less than 3.10, install or repair Python,
+and restart the client if its `PATH` changed. (`python3 --version` proves
+less: it also works where the standard library is incomplete.) Otherwise the
+guard has a bug. Report it with its traceback, which Claude Code writes only
+to its debug log (`claude --debug`, then
+`~/.claude/debug/<session-id>.txt`). Until it is fixed, disable the plugin
+(`claude plugin disable agent-kit@agent-kit`, `agy plugin disable agent-kit`,
+or `codex plugin remove agent-kit@agent-kit`, since Codex cannot disable
+one) and restart the client.
+
+A guard still lets a call through when it outlasts the client's hook
+timeout, when `python3` exits 0 without running it, and when its wrapper
+cannot start or itself fails.
 
 ### Cross-family review bridges (opt-in)
 
@@ -379,10 +398,10 @@ never sees the release that announces it.
 ## Warning: a broken guard refuses calls
 
 A client lets the tool call proceed when a `PreToolUse` hook crashes. The
-guards here do not: when one ends without a verdict, its wrapper refuses
-the call. So a guard broken by a bad edit is loud, and one that crashes on
-every run refuses every call that reaches it, in every repository. A guard
-that wrongly passes a call, or a SessionStart hook that fails, is still
+guards here do not: when one crashes, its wrapper refuses the call
+("Installing" names what still gets through). So a guard broken by a bad
+edit is loud, and one that crashes on every run refuses every call that
+reaches it, in every repository. A guard that wrongly passes a call is still
 silent: you find out when the thing it guarded against happens again.
 Every hook here is pinned by tests of what it denies _and_ of what it
 deliberately lets through, and both `hooks/hooks.json` and root `hooks.json`

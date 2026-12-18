@@ -1,18 +1,15 @@
 """Behavioral pin for the Bash tea guard hook (``hooks/``).
 
 Runs the real hook — the bash prefilter wrapper plus ``tea_guard.py`` —
-as a subprocess with crafted tool JSON. Load-bearing like every hook's
-pin: a crashed guard refuses every call that reaches it, and one that
-wrongly passes a call is silent, so these tests are what notices a broken
-guard. (The guard exists because tea's single-entity views silently omit
-comments, which has shipped work against a diagnosis already recorded on its
-own issue, and because a closing keyword before an issue reference in posted
-text closes that issue wherever it stands; and because a posted text is
-copied into notification mail, so a credential in it cannot be taken back.)
+as a subprocess with crafted tool JSON. (The guard exists because tea's
+single-entity views silently omit comments, which has shipped work against a
+diagnosis already recorded on its own issue, and because a closing keyword
+before an issue reference in posted text closes that issue wherever it
+stands; and because a posted text is copied into notification mail, so a
+credential in it cannot be taken back.)
 """
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -87,20 +84,6 @@ def test_tea_inside_a_quoted_string_is_ignored() -> None:
 
 def test_unrelated_commands_are_allowed() -> None:
     assert not _denied("git status")
-
-
-def test_malformed_payload_fails_open() -> None:
-    # Mentions tea so the bash prefilter passes it through to the Python
-    # payload parse, which must exit clean and deny nothing.
-    result = subprocess.run(
-        ["bash", str(_HOOK)],
-        input="tea, but not json",
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    )
-    assert result.stdout == ""
 
 
 def test_antigravity_run_command_payload_denies_and_allows() -> None:

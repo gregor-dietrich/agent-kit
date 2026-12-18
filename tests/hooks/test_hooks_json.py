@@ -1,8 +1,8 @@
 """Registration pins for hooks/hooks.json (Claude/Codex) and hooks.json (Agy).
 
-A hook that is registered but cannot start lets the call proceed, as a
-client does for one that crashes, so the wiring is pinned as carefully as
-the guards. The ``python3_dir`` and ``hostile`` fixtures these tests use
+A hook that is registered but cannot start lets the call proceed, because
+no wrapper runs to refuse it, so the wiring is pinned as carefully as the
+guards. The ``python3_dir`` and ``hostile`` fixtures these tests use
 are shared with ``tests/scripts`` and live in ``tests/conftest.py``.
 """
 
@@ -867,7 +867,7 @@ _REGISTERED_GUARDS = [("claude", c) for _, _, c in _GUARDS] + [
 @pytest.fixture
 def no_python3(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A directory to be the whole PATH: what the wrappers need, no python3."""
-    path = tmp_path_factory.mktemp("no-python3")
+    path = tmp_path_factory.mktemp('no"python3\\')
     for tool in ("sh", "bash", "cat", "dirname"):
         found = shutil.which(tool)
         assert found, tool
@@ -914,16 +914,28 @@ def _payloads(kind: str, script: str, root: Path) -> list[dict[str, Any]]:
     ]
 
 
-def _run_no_python3(
-    kind: str, command: str, root: Path, payload: dict[str, Any], path: Path
+def _run_registered(
+    kind: str,
+    command: str,
+    root: Path,
+    payload: dict[str, Any] | str,
+    plugin: Path = _ROOT,
+    path: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
+    """Run the registered *command* of *kind* on *payload*, in a repo at *root*.
+
+    *plugin* is the plugin root the command expands to; *path* replaces PATH.
+    """
+    env = {"CLAUDE_PLUGIN_ROOT": str(plugin)}
+    if path is not None:
+        env["PATH"] = str(path)
     # Antigravity runs plugin hooks with cwd = <plugin-root>.
     return _run_guard_proc(
         command,
-        root if kind == "claude" else _ROOT,
+        root if kind == "claude" else plugin,
         root,
         payload,
-        extra_env={"CLAUDE_PLUGIN_ROOT": str(_ROOT), "PATH": str(path)},
+        extra_env=env,
     )
 
 
@@ -932,21 +944,26 @@ def _deny_reason(kind: str, result: subprocess.CompletedProcess[str]) -> str:
     return _checked_reason(kind, json.loads(result.stdout))
 
 
+def _denials(
+    kind: str,
+    command: str,
+    tmp_path: Path,
+    plugin: Path = _ROOT,
+    path: Path | None = None,
+) -> list[str]:
+    """The reasons the wrapper denies the probe and each recorded payload."""
+    reasons = []
+    payloads = _payloads(kind, _script_of(kind, command), tmp_path)
+    for i, payload in enumerate(payloads):
+        root = tmp_path / str(i)
+        root.mkdir()
+        result = _run_registered(kind, command, root, payload, plugin, path)
+        reasons.append(_deny_reason(kind, result))
+    return reasons
+
+
 # What each python3 that gives no verdict is, and the status bash reports.
 _BAD_PYTHON3 = [("missing", 127), ("not-executable", 126), ("exits-1", 1)]
-
-
-def _python3_path(base: Path, state: str, tmp_path: Path) -> Path:
-    """A PATH directory like *base*, plus a python3 in *state*."""
-    path = tmp_path / f"path-{state}"
-    path.mkdir()
-    for tool in base.iterdir():
-        (path / tool.name).symlink_to(tool)
-    if state != "missing":
-        stand_in = path / "python3"
-        stand_in.write_text("#!/bin/sh\necho stand-in >&2\nexit 1\n")
-        stand_in.chmod(0o755 if state == "exits-1" else 0o644)
-    return path
 
 
 @pytest.mark.parametrize(("state", "status"), _BAD_PYTHON3)
@@ -961,16 +978,25 @@ def test_a_guard_denies_when_python_gives_no_verdict(
 ) -> None:
     # No interpreter to run hook_lib, or one that fails, so bash writes the
     # envelope itself; the probe and each recorded payload shape must all be
-    # refused, the reason must keep step with FLOOR and name the status.
-    path = _python3_path(no_python3, state, tmp_path)
+    # refused, the reason must keep step with FLOOR, name the status, the
+    # wrapper and the python3 found. The directory's name holds a quote and
+    # a backslash, which the envelope must not let break the JSON.
+    found = "missing"
+    if state != "missing":
+        stand_in = no_python3 / "python3"
+        # What a failing python3 printed must not reach the client beside
+        # the denial.
+        stand_in.write_text(
+            "#!/bin/sh\necho stand-in\necho stand-in >&2\nexit 1\n"
+        )
+        stand_in.chmod(0o755 if state == "exits-1" else 0o644)
+        found = re.sub(r'["\\]', "_", str(stand_in))
     script = _script_of(kind, command)
-    for i, payload in enumerate(_payloads(kind, script, tmp_path)):
-        root = tmp_path / str(i)
-        root.mkdir()
-        result = _run_no_python3(kind, command, root, payload, path)
-        reason = _deny_reason(kind, result)
+    for reason in _denials(kind, command, tmp_path, path=no_python3):
         assert _FLOOR_TEXT in reason, reason
         assert f"{NO_VERDICT} (exit status {status})" in reason, reason
+        assert f"agent-kit's {script} ended" in reason, reason
+        assert f"python3 found here: {found}." in reason, reason
 
 
 @pytest.mark.parametrize(("kind", "command"), _REGISTERED_GUARDS)
@@ -986,18 +1012,7 @@ def test_a_guard_that_crashes_is_denied(
         ignore=shutil.ignore_patterns("__pycache__"),
     )
     (plugin / "hooks" / "hook_lib.py").write_text('raise RuntimeError("bug")\n')
-    script = _script_of(kind, command)
-    for i, payload in enumerate(_payloads(kind, script, tmp_path)):
-        root = tmp_path / str(i)
-        root.mkdir()
-        result = _run_guard_proc(
-            command,
-            root if kind == "claude" else plugin,
-            root,
-            payload,
-            extra_env={"CLAUDE_PLUGIN_ROOT": str(plugin)},
-        )
-        reason = _deny_reason(kind, result)
+    for reason in _denials(kind, command, tmp_path, plugin):
         assert f"{NO_VERDICT} (exit status 1)" in reason, reason
 
 
@@ -1005,17 +1020,13 @@ def test_a_guard_that_crashes_is_denied(
 def test_a_guard_passes_a_payload_it_cannot_read(
     kind: str, command: str, tmp_path: Path
 ) -> None:
-    # Where Python runs, text that is no JSON gets no verdict to deny: the
-    # guard exits 0 and the call proceeds. The probe words carry it past
-    # each prefilter, so it does reach Python.
+    # Where Python runs, text that is no JSON passes: the guard exits 0 and
+    # prints nothing. The probe words carry it past each prefilter, so it
+    # does reach Python.
     script = _script_of(kind, command)
     words = _PROBE_COMMANDS.get(script, "edit")
-    result = _run_guard_proc(
-        command,
-        tmp_path if kind == "claude" else _ROOT,
-        tmp_path,
-        f"not JSON at all: {words} and more words",
-        extra_env={"CLAUDE_PLUGIN_ROOT": str(_ROOT)},
+    result = _run_registered(
+        kind, command, tmp_path, f"not JSON at all: {words} and more words"
     )
     assert (result.returncode, result.stdout) == (0, ""), result.stderr
 
@@ -1031,8 +1042,8 @@ def test_a_guard_passes_a_payload_it_cannot_read(
 def test_a_bash_guard_is_silent_on_what_its_prefilter_drops(
     kind: str, command: str, tmp_path: Path, no_python3: Path
 ) -> None:
-    result = _run_no_python3(
-        kind, command, tmp_path, _with_command(kind, "ls"), no_python3
+    result = _run_registered(
+        kind, command, tmp_path, _with_command(kind, "ls"), path=no_python3
     )
     assert (result.returncode, result.stdout) == (0, ""), result.stderr
 
@@ -1043,10 +1054,8 @@ def test_the_decisions_guard_denies_a_huge_payload_without_python3(
 ) -> None:
     # Over Linux's 128 KiB limit for one argument: the payload must never
     # travel as one.
-    command = next(
-        c
-        for k, c in _REGISTERED_GUARDS
-        if k == kind and _script_of(k, c) == "decisions-status-guard.sh"
+    command = (_registered if kind == "claude" else _agy_registered)(
+        "decisions-status-guard.sh"
     )
     big = "x" * 300_000
     if kind == "claude":
@@ -1057,7 +1066,7 @@ def test_the_decisions_guard_denies_a_huge_payload_without_python3(
     else:
         payload = json.loads(json.dumps(_AGY_PAYLOADS["PreToolUse:write_file"]))
         payload["toolCall"]["args"]["Content"] = big
-    result = _run_no_python3(kind, command, tmp_path, payload, no_python3)
+    result = _run_registered(kind, command, tmp_path, payload, path=no_python3)
     assert _FLOOR_TEXT in _deny_reason(kind, result)
 
 
@@ -1065,21 +1074,20 @@ def test_the_decisions_guard_denies_a_huge_payload_without_python3(
 def test_the_decisions_wrapper_keeps_the_guards_verdict_on_a_huge_payload(
     kind: str, tmp_path: Path
 ) -> None:
-    # The wrapper reads stdin through bash: over 300 KB, with non-ASCII, a
-    # backslash and a quote in it, the guard must still judge the payload
-    # itself, so a refused status flip is its refusal and not the wrapper's.
-    command = next(
-        c
-        for k, c in _REGISTERED_GUARDS
-        if k == kind and _script_of(k, c) == "decisions-status-guard.sh"
+    # The wrapper reads stdin through bash: over 300 KB, with a backslash
+    # and a quote in it, the guard must still judge the payload itself, so a
+    # refused status flip is its refusal and not the wrapper's. json.dumps
+    # escapes non-ASCII, so the payload is sent raw, and both roots have an
+    # `é` in their names: a wrapper that dropped or mangled those bytes would
+    # miss the log, and the test would fail.
+    command = (_registered if kind == "claude" else _agy_registered)(
+        "decisions-status-guard.sh"
     )
-    pad = 'é\\"' * 100_000
-    env = {"CLAUDE_PLUGIN_ROOT": str(_ROOT)}
-    cwd = tmp_path if kind == "claude" else _ROOT
+    pad = '\\"' * 100_000
     path_key = "file_path" if kind == "claude" else "Path"
     results = []
     for name in ("forbidden", "harmless"):
-        root = tmp_path / name
+        root = tmp_path / f"{name}é"
         root.mkdir()
         payload = _payloads(kind, "decisions-status-guard.sh", root)[0]
         args = (
@@ -1091,7 +1099,9 @@ def test_the_decisions_wrapper_keeps_the_guards_verdict_on_a_huge_payload(
         if name == "harmless":
             args[path_key] = str(root / "a.txt")
         results.append(
-            _run_guard_proc(command, cwd, root, payload, extra_env=env)
+            _run_registered(
+                kind, command, root, json.dumps(payload, ensure_ascii=False)
+            )
         )
     reason = _deny_reason(kind, results[0])
     assert NO_VERDICT not in reason, reason
@@ -1138,14 +1148,17 @@ def test_the_envelope_follows_the_clients_keys_without_python3(
     # end in the bare word, whose delimiting quote then matches, but a value
     # is never followed by a colon. Text that is no JSON at all is denied
     # too, with the Claude/Codex envelope: bash cannot parse it.
-    result = _run_no_python3(
+    result = _run_registered(
         "claude",
         _registered("decisions-status-guard.sh"),
         tmp_path,
         payload,
-        no_python3,
+        path=no_python3,
     )
     assert _FLOOR_TEXT in _deny_reason(kind, result)
+
+
+# --- SessionStart hooks without python3 -------------------------------------
 
 
 def test_the_pruner_exits_quietly_without_python3(
