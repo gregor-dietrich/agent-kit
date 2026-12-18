@@ -153,13 +153,22 @@ that can break silently.
 - `make gate` — runs the push gate (`lint-repo test`) and records a HEAD
   that passed on a strictly clean tree; pre-push skips that HEAD while
   the tree stays unchanged. A run that records nothing says why.
-- `claude plugin validate --json .`, piped into
-  `python3 -I .gitea/validate-plugin/check.py` — after any manifest, hook,
-  skill or agent change. CI runs it too, after `make test`, with the CLI
-  version `package.json` beside `check.py` pins; `make gate` and the git
-  hooks do not. It fails on any error or unfinished check, and unless the
-  warnings are exactly those `check.py` lists. A local CLI of another
-  version may word one differently: CI's verdict counts. To bump the pin,
+- `claude plugin validate` — after any manifest, hook, skill or agent
+  change, once it is committed, on a clean export of the commit:
+
+  ```sh
+  (t=$(mktemp -d) && git archive HEAD | tar -x -C "$t" && cd "$t" &&
+    claude plugin validate --json . |
+    python3 -I .gitea/validate-plugin/check.py)
+  ```
+
+  Not on the checkout: the CLI looks at 20,000 entries at most, ignored
+  ones included, and `.venv` and `.test-python` hold more. CI runs it too,
+  after `make test`, with the CLI version `package.json` beside `check.py`
+  pins; `make gate` and the git hooks do not. It fails on any error or
+  unfinished check, and unless the warnings are exactly those `check.py`
+  lists. A local CLI of another version may word one differently: CI's
+  verdict counts. To bump the pin,
   edit the version, run `npm install --package-lock-only --force
   --registry=https://registry.npmjs.org/` in `.gitea/validate-plugin/`
   (`--force` for a machine that is not linux-x64), and where the new CLI

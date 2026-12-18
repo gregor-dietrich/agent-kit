@@ -75,6 +75,8 @@ jobs:
         with:
           path: ~/.cache/claude-cli
           key: claude-cli-${{ hashFiles('.gitea/validate-plugin/package-lock.json') }}
+      # On an export of the commit: the CLI looks at 20000 entries at most,
+      # ignored ones included, and .venv and .test-python hold more.
       - name: Validate the plugin
         timeout-minutes: 20
         shell: bash
@@ -83,8 +85,11 @@ jobs:
         run: |
           set -euo pipefail
           cli=$(mktemp -d)
+          tree=$(mktemp -d)
+          git archive HEAD | tar -x -C "$tree"
           cp .gitea/validate-plugin/package*.json "$cli"
           npm ci --prefix "$cli" --cache ~/.cache/claude-cli --ignore-scripts --no-audit --no-fund
+          cd "$tree"
           "$cli/node_modules/@anthropic-ai/claude-code-linux-x64/claude" plugin validate --json . |
             python3 -I .gitea/validate-plugin/check.py
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.claude-cli.outputs.cache-hit != 'true'

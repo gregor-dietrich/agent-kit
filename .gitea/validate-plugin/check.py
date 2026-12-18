@@ -8,7 +8,9 @@ expected warnings that are missing. For some faults the CLI reports nothing,
 such as a hook command whose file does not exist or an unknown model in a
 role file; tests/ pins those two.
 
-Run it from the repository's root. package.json beside it pins the CLI.
+Run it and the CLI from the root of a clean export (AGENTS.md, Gates): the
+CLI does not finish on a checkout that holds .venv and .test-python.
+package.json beside it pins the CLI.
 """
 
 import json
