@@ -398,9 +398,7 @@ Change a hook only with its tests.
   undesired status changes.
 - The install check uses one key of the session directory's
   `.claude/settings.json`; no hook detects a project kind yet.
-- The install check judges the directory a session starts in, not a
-  checkout it lies inside (#141), and Claude Code's marketplace, not
-  Codex's (#140).
+- The install check judges Claude Code's marketplace, not Codex's (#140).
 
 ## Developing
 

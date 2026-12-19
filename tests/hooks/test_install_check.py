@@ -83,10 +83,7 @@ def test_a_clean_install_is_quiet(config: Path, repo: Path) -> None:
 def test_a_declaration_in_the_checkout_is_reported(
     config: Path, repo: Path
 ) -> None:
-    _write(
-        repo / ".claude" / "settings.json",
-        {"enabledPlugins": {_PLUGIN: True}},
-    )
+    _enable(repo / ".claude")
     assert ic.notices(_payload(config, repo), config) == [ic.SCOPE_NOTICE]
 
 
@@ -104,10 +101,7 @@ def test_a_project_scope_record_for_the_directory_is_reported(
 def test_a_declaration_and_a_record_give_one_notice(
     config: Path, repo: Path
 ) -> None:
-    _write(
-        repo / ".claude" / "settings.json",
-        {"enabledPlugins": {_PLUGIN: True}},
-    )
+    _enable(repo / ".claude")
     _records(config, {"scope": "project", "projectPath": str(repo)})
     assert ic.notices(_payload(config, repo), config) == [ic.SCOPE_NOTICE]
 
@@ -118,10 +112,7 @@ def test_a_session_in_a_subdirectory_of_the_checkout_is_quiet(
     # Claude Code applies neither there, so there is nothing to report.
     (repo / ".git").mkdir()
     (repo / "sub").mkdir()
-    _write(
-        repo / ".claude" / "settings.json",
-        {"enabledPlugins": {_PLUGIN: True}},
-    )
+    _enable(repo / ".claude")
     _records(config, {"scope": "project", "projectPath": str(repo)})
     assert ic.notices(_payload(config, repo / "sub"), config) == []
 
