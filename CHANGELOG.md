@@ -4,6 +4,85 @@ All notable user-facing changes to `agent-kit` are documented here.
 Releases `v0.1.0` through `v0.5.1` predate this file and are recorded in
 git tag annotations (`git tag -n1 'v0.*'`).
 
+## [0.11.0] - 2026-12-19
+
+Newly denied calls: any guarded tool call when a guard's Python step
+exits non-zero (missing or broken `python3`, or a guard crash) or, under
+Claude Code and Codex, when a guard wrapper cannot start, fails or times
+out; `tea` comment, PR and issue writes carrying what looks like a
+credential, and single-issue reads through `tea i <n>` without
+`--comments`; and piped `shellcheck`, `bats`, `cmake`, `ctest` and
+`ninja` commands without `pipefail` or the shell's pipe-status array.
+Nothing else that worked stops working.
+
+Updating under Codex: hook approval covers the plugin's whole contents,
+so after updating (this release and every future one), Codex refuses
+every guarded shell command and file edit until you approve the hooks
+again in an interactive session or `/hooks` (`codex exec` fails without
+prompting). Updating under Claude Code and Antigravity needs no extra
+step.
+
+### Added
+
+- The tea guard denies `tea` comment, PR and issue writes
+  (`issues|issue|i create|c|edit|e`) whose text holds what looks like a
+  credential: a token with a known prefix, a private key block, an
+  `Authorization` or `Cookie` header with its value, or `token`,
+  `secret`, `password` or `key` set to a value of 16 or more characters
+  with a digit near its start (#162). The denial names the kind and
+  never the value. Issue writes are checked for credentials only.
+- `code-reviewer`, `scout`, `review-triage`, `ai-review` and `upkeep`
+  never quote a credential, not even partly redacted, and scan every
+  text before posting (#162). For a secret the change under review did
+  not add, the post names only its kind and the file and line go to the
+  operator in the session.
+- `/agent-kit:ai-review` in `deep <surface>` and `deep tree` assigns
+  each reviewable file to one Stage 1 dispatch, asks for a **Coverage**
+  list (`<last line> <path>`), compares it with `wc -l`, re-dispatches
+  missed or truncated files once in a single pooled dispatch before
+  Stage 2, and reports how many files were read to the last line (#163).
+
+### Changed
+
+- Every guard wrapper now denies from bash (`hooks/deny-without-verdict.sh`)
+  when its Python step exits non-zero (missing `python3`, a `python3`
+  that cannot run the hooks, or a guard crash), holding Python's stdout
+  back until it ends so error output cannot turn the denial into plain
+  text (#169). Because `decisions-status-guard.sh` has no prefilter, it
+  refuses every file edit on that path; because bash cannot parse the
+  payload, a malformed payload is denied too. Both the bash denial and
+  the below-3.10 denial tell the agent to stop and show the message to
+  the user instead of working around it or disabling the plugin.
+- Every guard in `hooks/hooks.json` sets `"onFailure": "block"`, so
+  Claude Code and Codex also refuse a guarded call when a wrapper cannot
+  start, itself fails or outlasts the 5-second timeout (#176).
+- The pipe-status guard counts `shellcheck`, `bats`, `cmake`, `ctest`
+  and `ninja` as gates.
+- The tea guard's single-issue read rule also covers the `i` alias
+  (`tea i <n>` without `--comments`).
+- `/agent-kit:plan-create` records the commit hash Stage 0 read the
+  ground at (the plan's **base**), and `/agent-kit:plan-run` checks
+  drift against it, excluding the plan's own commits. Both
+  `/agent-kit:plan-create` and `/agent-kit:wrap-up` add `.plans/` to
+  `info/exclude` before writing when it is not ignored yet.
+- `agent-kit:debugging`'s "One change" also searches for and fixes every
+  instance of the same root cause in parallel implementations and
+  sibling modules, or reports out-of-scope instances.
+- `/agent-kit:ai-review`'s PR comment states that no adversarial
+  verification ran whenever Stage 2 was skipped (`quick` or the fix
+  pass).
+
+### Fixed
+
+- The pipe-status guard lets a listed gate asked only for `--version` or
+  `--help` (with optional stderr redirect, such as
+  `make --version 2>&1 | head`) pass through a pipe; scripts still stay
+  denied.
+- When `python3` is missing from `PATH`, the SessionStart hooks
+  (`prune-session-tmp.sh`, `install-check.sh`, and `session-context.sh`
+  on its Antigravity path) exit 0 quietly instead of exiting 127 with an
+  error on stderr.
+
 ## [0.10.0] - 2026-12-09
 
 No guard denies a call the previous release let through, nothing that
