@@ -25,9 +25,10 @@ that can break silently.
 ## Rules
 
 - **No hook — and no script a skill fires — ships without its tests.**
-  A PreToolUse hook that crashes fails open — the tool call proceeds —
-  so a broken guard is silent, and the tests are what notices. Test what
-  a guard denies _and_ what it deliberately lets through.
+  A guard that crashes refuses every call that reaches it, in every
+  repository, and one that wrongly passes a call is silent: only the tests
+  notice that. Test what a guard denies _and_ what it deliberately lets
+  through.
 - Hooks are stdlib-only Python behind a bash wrapper, which for the
   Bash guards is also a prefilter, and fail open on any payload they
   cannot parse. Never block a call you cannot read.
@@ -35,15 +36,20 @@ that can break silently.
   code stays within `hook_lib.FLOOR` (3.10); below it every guard denies,
   naming the floor, and the pruner and the install check, SessionStart
   hooks with no call to refuse, exit quietly.
-  With no python3 on PATH each guard wrapper denies from bash instead
-  (`hooks/deny-without-python3.sh`, sourced): every call its prefilter
-  hands on and, for the decisions guard, which has none, every file edit.
-  It cannot parse the payload, so a malformed one is denied too, the one
-  exception to "never block a call you cannot read". The SessionStart
-  hooks exit quietly, except that Claude Code and Codex still get the
-  session context. A python3 on PATH that cannot run the hooks (older than
-  3.8, macOS's stub without the Command Line Tools, a broken shim) still
-  fails open.
+  A Python step that exits non-zero gave no verdict, and the wrapper then
+  denies from bash (`hooks/deny-without-verdict.sh`, sourced): python3 is
+  missing or cannot run (older than 3.8, macOS's stub without the Command
+  Line Tools, a broken shim), or the guard crashed. A crash denies by
+  decision (#169): a broken guard must be loud, even though one bug can
+  then refuse every call that reaches it until the plugin is disabled or
+  fixed. So a guard exits 0 on every path that reaches a verdict. Bash
+  cannot parse the payload, so there a malformed one is denied too, the one
+  exception to "never block a call you cannot read". Without python3 the
+  SessionStart hooks exit quietly, and with one that fails they exit
+  non-zero, except that Claude Code and Codex get the session context either
+  way. Still failing open: a guard that outlasts the client's hook timeout,
+  a python3 that exits 0 without running the guard, and a wrapper that
+  cannot start or itself fails.
   A call a guard _has_ read, that targets what it protects but whose
   effect it cannot model (a patch it cannot simulate, an Edit whose
   `old_string` it cannot locate), is denied: passing it is the bypass.
@@ -52,8 +58,9 @@ that can break silently.
   module on `PYTHONPATH` named like a stdlib one, a `PYTHONHOME` that
   points nowhere, a `PYTHONSAFEPATH` that hides `hook_lib`, or startup
   code in the user site (a `.pth` file, a `usercustomize.py`) would
-  otherwise crash the hook open. (`-I` would also drop the script's
-  directory, from which the hooks import `hook_lib`.)
+  otherwise stop the hook, and a stopped guard refuses every call. (`-I`
+  would also drop the script's directory, from which the hooks import
+  `hook_lib`.)
   `tests/hooks/test_hooks_json.py` runs each such registration under a
   shadowing `PYTHONPATH`, a bad `PYTHONHOME` and a user site that exits.
 - `scripts/claude_usage.py` is stdlib-only Python under the same 3.10

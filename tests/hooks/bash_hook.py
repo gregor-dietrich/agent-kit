@@ -5,6 +5,11 @@ import os
 import subprocess
 from pathlib import Path
 
+# In the denial a wrapper prints for a guard that crashed or never ran
+# (hooks/deny-without-verdict.sh). A test of what a guard denies must not
+# take it for the guard's own.
+NO_VERDICT = "without a verdict"
+
 
 def _run_payload(hook: Path, payload: dict[str, object], **env: str) -> str:
     result = subprocess.run(
@@ -16,6 +21,7 @@ def _run_payload(hook: Path, payload: dict[str, object], **env: str) -> str:
         timeout=30,
         env={**os.environ, **env},
     )
+    assert NO_VERDICT not in result.stdout, result.stderr
     return result.stdout
 
 

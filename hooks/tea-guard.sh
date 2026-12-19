@@ -10,7 +10,7 @@
 # Conservative by construction: any mention at all falls through to the
 # real tokenizing checks in Python.
 # Python starts with `-E -s`, so the session's Python environment cannot
-# crash the guard open (AGENTS.md, "Rules").
+# break the guard (AGENTS.md, "Rules").
 
 set -euo pipefail
 
@@ -21,8 +21,8 @@ case "$input" in
 esac
 
 dir=$(dirname "${BASH_SOURCE[0]}")
-# shellcheck source=hooks/deny-without-python3.sh
-command -v python3 >/dev/null || . "$dir/deny-without-python3.sh" "$input"
 
-printf '%s' "$input" |
-	python3 -E -s "$dir/tea_guard.py"
+# shellcheck source=hooks/deny-without-verdict.sh
+verdict=$(printf '%s' "$input" | python3 -E -s "$dir/tea_guard.py") ||
+	. "$dir/deny-without-verdict.sh" "$input" $?
+[ -z "$verdict" ] || printf '%s\n' "$verdict"

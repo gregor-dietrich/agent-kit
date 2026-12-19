@@ -63,9 +63,7 @@ Deliberately NOT paired with a pre-commit ban on committing a Proposed entry
 premature flip to Accepted, manufacturing the rubber-stamp the rule exists
 to prevent.
 
-Behavior is pinned by tests/hooks/test_decisions_status_guard.py — a crashed
-PreToolUse hook fails OPEN in the harness (only exit 2 or a deny payload
-blocks), so those tests are what notices a broken guard.
+Behavior is pinned by tests/hooks/test_decisions_status_guard.py.
 
 Receives tool invocation JSON on stdin. Claude Edit/Write uses
 ``tool_input.file_path``, Codex apply_patch uses ``tool_input.command``,
@@ -388,8 +386,8 @@ def _read(path: Path) -> str:
     """The log's current text; empty when it cannot be read.
 
     Undecodable bytes are replaced rather than raised: a UnicodeDecodeError
-    crashed the hook, and a crashed hook fails open. Markers are ASCII, so
-    a replacement character never changes a count.
+    would crash the guard, and so refuse every edit of that log. Markers are
+    ASCII, so a replacement character never changes a count.
     """
     try:
         return path.read_text(encoding="utf-8", errors="replace")

@@ -241,16 +241,36 @@ the exploration and writing roles (`scout`, `backend-developer` and
 The hooks run under the first `python3` on `PATH` and need 3.10 or newer.
 Under an older one — the Command Line Tools `python3` on macOS is 3.9 —
 each guard refuses every call that reaches it, with a message naming the
-floor, rather than crashing and so letting everything through. The pruner
-and the install check, SessionStart hooks with no call to refuse, exit
-quietly and do nothing, so under that `python3` they are inert.
-With no `python3` on `PATH` at all, each guard refuses calls the same way,
-from bash, and Antigravity gets no session context; Claude Code and Codex
-still do. Either way every file edit and most shell commands are refused,
-so repair it outside the session: install Python, and restart the client if
-its `PATH` changed. A `python3` that is on `PATH` but cannot run the hooks
-(older than 3.8, macOS's stub without the Command Line Tools, a broken shim)
-still lets every call through.
+floor. The pruner and the install check, SessionStart hooks with no call to
+refuse, exit quietly and do nothing, so under that `python3` they are inert.
+Where `python3` is missing from `PATH` or cannot run the guard (older than
+3.8, macOS's stub without the Command Line Tools, a broken shim), or the
+guard itself crashes, its wrapper refuses the call from bash, naming the
+guard, the exit status and the `python3` it found. Without a working
+`python3` the pruner and the install check do nothing either, and
+Antigravity gets no session context; Claude Code and Codex still do.
+
+In each case every file edit and most shell commands can be refused, so
+repair it outside the session. In the project's directory (under
+Antigravity, the plugin's), run the `python3` the message names:
+
+```sh
+/path/to/python3 -I -c 'import html, json, shlex, sys; print(sys.version)'
+```
+
+If it is missing, fails or prints less than 3.10, install or repair Python,
+and restart the client if its `PATH` changed. (`python3 --version` proves
+less: it also works where the standard library is incomplete.) Otherwise the
+guard probably has a bug. Report it with its traceback, which Claude Code
+writes only to its debug log (`claude --debug`, then
+`~/.claude/debug/<session-id>.txt`). Until it is fixed, disable the plugin
+and restart the client: `claude plugin disable agent-kit@agent-kit`,
+`agy plugin disable agent-kit`, or under Codex `enabled = false` under
+`[plugins."agent-kit@agent-kit"]` in `$CODEX_HOME/config.toml`.
+
+A guard still lets a call through when it outlasts the client's hook
+timeout, when `python3` exits 0 without running it, and when its wrapper
+cannot start or itself fails.
 
 ### Cross-family review bridges (opt-in)
 
@@ -375,17 +395,20 @@ CLI floor is a minimum, and raising it is minor, as above.) A move of
 the repository is outside it too, since an install on the old address
 never sees the release that announces it.
 
-## Warning: a broken hook is a silent hook
+## Warning: a broken guard refuses calls
 
-A `PreToolUse` hook that crashes **fails open** — the tool call proceeds.
-So a guard broken by a bad edit is not loud, it is inert, and you find out
-when the thing it guarded against happens again. Every hook here is pinned
-by tests of what it denies _and_ of what it deliberately lets through, and
-both `hooks/hooks.json` and root `hooks.json` by a test that runs each
-registered command the way the clients do: each guard must deny, the
-pruner must remove a stale session, and the install check must report
-a fixture's project-scope install (those two are registered in
-`hooks/hooks.json` only).
+A client lets the tool call proceed when a `PreToolUse` hook crashes. The
+guards here do not: when one crashes, its wrapper refuses the call
+("Installing" names what still gets through). So a guard broken by a bad
+edit is loud, and one that crashes on every run refuses every call that
+reaches it, in every repository. A guard that wrongly passes a call is still
+silent: you find out when the thing it guarded against happens again.
+Every hook here is pinned by tests of what it denies _and_ of what it
+deliberately lets through, and both `hooks/hooks.json` and root `hooks.json`
+by a test that runs each registered command the way the clients do: each
+guard must deny, the pruner must remove a stale session, and the install
+check must report a fixture's project-scope install (those two are
+registered in `hooks/hooks.json` only).
 Change a hook only with its tests.
 
 ## Known limits

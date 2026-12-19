@@ -49,10 +49,8 @@ mode's ``tea api -X POST`` reruns carry no body). Commit messages are the
 commit guard's (commit_guard.py).
 
 Behavior is pinned by tests/hooks/test_tea_guard.py and, for the text
-forms it shares with the commit guard, tests/hooks/test_text_forms.py — a
-crashed PreToolUse hook fails OPEN in the harness, so those tests are what
-notices a broken guard. hook_lib.py holds the shared plumbing and the shell
-tokenizer.
+forms it shares with the commit guard, tests/hooks/test_text_forms.py.
+hook_lib.py holds the shared plumbing and the shell tokenizer.
 """
 
 import re
