@@ -109,7 +109,7 @@ _CLOSES_LINE = re.compile(r"^[ \t]*Closes #\d+[ \t]*$", re.MULTILINE)
 # alphabet tokens use, with a digit among the first 65: without the digit,
 # code a review quotes (`token=secrets.token_urlsafe(32)`) is denied. Every
 # run is bounded, as in hook_lib's CLOSING_KEYWORD: a pattern that
-# backtracks past the hook timeout lets the call through.
+# backtracks past the hook timeout gives no verdict.
 _SEP = r"[ \t*\"'`]{0,16}[=:][ \t*\"'`]{0,16}"
 _VALUE = r"(?=[\w+/=%.-]{0,64}\d)[\w+/=%.-]{16}"
 CREDENTIALS = {

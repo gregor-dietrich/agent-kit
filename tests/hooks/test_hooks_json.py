@@ -1,7 +1,8 @@
 """Registration pins for hooks/hooks.json (Claude/Codex) and hooks.json (Agy).
 
-A hook that is registered but cannot start lets the call proceed, because
-no wrapper runs to refuse it, so the wiring is pinned as carefully as the
+A guard that is registered but cannot start has no wrapper to deny for it:
+the call is refused where the registration says so (``onFailure``) and
+proceeds under Antigravity. So the wiring is pinned as carefully as the
 guards. The ``python3_dir`` and ``hostile`` fixtures these tests use
 are shared with ``tests/scripts`` and live in ``tests/conftest.py``.
 """
@@ -37,11 +38,13 @@ _FLOOR_TEXT = f"need Python {hook_lib.FLOOR[0]}.{hook_lib.FLOOR[1]} or newer"
 _COMMAND = re.compile(r'^"\$\{CLAUDE_PLUGIN_ROOT\}/hooks/([\w.-]+)"$')
 
 # The PreToolUse registrations' `"timeout": 5` is enough: measured on the
-# development machine, each guard answers in 17 to 23 ms warm and about
-# 90 ms on a first run. A guard that exceeds its timeout lets the call
-# through, so the value needs a recorded reason; it stays unless a
-# measurement says otherwise. (The SessionStart hooks were not measured and
-# have no call to let through.)
+# development machine (8 cores), 40 runs of each guard took at most 84 ms
+# idle and 568 ms with four busy processes per core. (Load on memory or disk
+# was not measured.) A guard that exceeds its timeout has its call refused
+# under Claude Code and Codex and let through under Antigravity, so the
+# value needs a recorded reason; it stays unless a measurement says
+# otherwise. (The SessionStart hooks were not measured and have no call to
+# refuse.)
 
 
 def _registrations() -> list[tuple[str, str, str]]:
@@ -88,6 +91,17 @@ def test_the_guards_are_wired_to_the_tools_they_guard() -> None:
         ("PreToolUse", "Bash", "commit-guard.sh"),
         ("PreToolUse", "Write|Edit|apply_patch", "decisions-status-guard.sh"),
     }
+
+
+def test_a_guard_that_fails_or_times_out_blocks_the_call() -> None:
+    # The wrapper cannot deny when it does not start, dies or outlasts the
+    # timeout; then this field makes Claude Code and Codex refuse the call.
+    policies = {
+        _script(hook["command"]).name: hook.get("onFailure")
+        for group in _HOOKS["PreToolUse"]
+        for hook in group["hooks"]
+    }
+    assert policies == dict.fromkeys(policies, "block")
 
 
 # What each Bash guard must deny, and what its prefilter hands on to Python.
@@ -222,9 +236,9 @@ def _run_guard(
 def test_the_registered_command_denies_end_to_end(
     event: str, matcher: str, command: str, tmp_path: Path
 ) -> None:
-    # A hook that cannot start, or whose prefilter drops what it should
-    # pass on, would let a call through in a session and in silence — here it
-    # fails the test.
+    # A guard whose prefilter drops what it should pass on would let a call
+    # through in silence, and one that cannot start would refuse every call
+    # (under Antigravity, let it through) — here either fails the test.
     _run_guard(matcher, command, tmp_path)
 
 

@@ -47,9 +47,19 @@ that can break silently.
   exception to "never block a call you cannot read". Without python3 the
   SessionStart hooks exit quietly, and with one that fails they exit
   non-zero, except that Claude Code and Codex get the session context either
-  way. Still failing open: a guard that outlasts the client's hook timeout,
-  a python3 that exits 0 without running the guard, and a wrapper that
-  cannot start or itself fails.
+  way.
+  A wrapper that cannot start, itself fails or outlasts the hook timeout
+  cannot deny, so every guard in `hooks/hooks.json` sets
+  `"onFailure": "block"`, and Claude Code and Codex refuse the call. That is
+  by decision too (#176), for the same reason. Neither client can treat a
+  timeout apart from the other failures. Codex ties hook approval to the
+  plugin's whole contents, so there the field also refuses every guarded
+  call after an update until the hooks are approved again; without it the
+  guards are off until then and every call passes.
+  Still failing open: a python3 that exits 0 without running the guard;
+  under Codex, hooks never approved; and under Antigravity, the three
+  wrapper failures above. Its docs name no such field and say that user and
+  workspace hooks fail open; a plugin's hooks were not measured.
   A call a guard _has_ read, that targets what it protects but whose
   effect it cannot model (a patch it cannot simulate, an Edit whose
   `old_string` it cannot locate), is denied: passing it is the bypass.

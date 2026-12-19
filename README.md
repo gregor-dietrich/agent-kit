@@ -208,14 +208,19 @@ marketplace added without `--ref` takes it later: add
 `ref = "release"` under `[marketplaces.agent-kit]` in
 `$CODEX_HOME/config.toml` (`~/.codex` by default), the key `--ref`
 writes, and run that upgrade,
-which switches the clone (measured on codex-cli 0.173.0). Codex holds
-plugin hooks back until they are trusted: open `/hooks` once after
-installing, and again after any update that changes a hook command — an
-untrusted hook is indistinguishable, from inside a session, from no guard
-at all. Codex plugins carry no agent types; a Codex session dispatches
-the five roles by spawning subagents (the delegation skill, "Pins by
-client"). That is separate from the opt-in bridges below, which provide
-cross-family reviews in Stage 1c.
+which switches the clone (measured on codex-cli 0.173.0). Codex runs
+plugin hooks only once you approve them: open `/hooks` after installing,
+and again after every update, since the approval covers the plugin's whole
+contents, not only the hook commands (measured on codex-cli 0.177.4). Hooks
+never approved are skipped, which from inside a session looks like no guard
+at all. Once an update has withdrawn an approval, Codex refuses every shell
+command and file edit, in `codex exec` too, with "PreToolUse hook failed.
+This hook is configured to block continuation on failure".
+
+Codex plugins carry no agent types; a Codex session dispatches the five
+roles by spawning subagents (the delegation skill, "Pins by client"). That
+is separate from the opt-in bridges below, which provide cross-family
+reviews in Stage 1c.
 
 Antigravity CLI (`agy`) loads `.antigravity-plugin/plugin.json`, root
 `hooks.json`, `skills/` and `agents/` natively. Install or update from a
@@ -268,9 +273,18 @@ and restart the client: `claude plugin disable agent-kit@agent-kit`,
 `agy plugin disable agent-kit`, or under Codex `enabled = false` under
 `[plugins."agent-kit@agent-kit"]` in `$CODEX_HOME/config.toml`.
 
-A guard still lets a call through when it outlasts the client's hook
-timeout, when `python3` exits 0 without running it, and when its wrapper
-cannot start or itself fails.
+When the wrapper cannot start, itself fails or outlasts the hook timeout of
+5 seconds, Claude Code and Codex refuse the call: each guard in
+`hooks/hooks.json` sets `"onFailure": "block"` (measured on Claude Code
+2.1.353 and codex-cli 0.177.4). Claude Code's message names the guard and
+says whether it failed or timed out. Codex's is the one quoted above, so
+check `/hooks` first.
+
+A guard still lets a call through when `python3` exits 0 without running it,
+under Codex while its hooks were never approved, and under Antigravity when
+its wrapper cannot start, itself fails or times out (per Antigravity's docs
+on user and workspace hooks, which name no such setting; not measured for a
+plugin's).
 
 ### Cross-family review bridges (opt-in)
 
@@ -365,8 +379,6 @@ step from you when you update:
   through: a new guard or rule, or an existing rule that reaches more
   spellings of the call it names;
 - the session temp-dir pruner removes more than it did;
-- a hook command changes, which Codex holds back until you trust it
-  again in `/hooks`;
 - a skill, role, hook or opt-in is added;
 - an opt-in bridge needs a newer version of its CLI;
 - a role's model pin changes, or a skill, a role, the SessionStart
@@ -377,7 +389,8 @@ step from you when you update:
 A **patch** release asks nothing of you and refuses nothing the previous
 release let through: a guard that stops denying a call it denied by
 mistake, a crash fixed, a clearer message, a wording change that
-instructs the same.
+instructs the same. The one exception is Codex, where every update, a patch
+included, needs the hooks approved again in `/hooks` ("Installing").
 
 A guard that newly denies a call is minor, not major: the deny reaches
 the agent inside the session, with its reason, before the call runs,
@@ -397,9 +410,10 @@ never sees the release that announces it.
 
 ## Warning: a broken guard refuses calls
 
-A client lets the tool call proceed when a `PreToolUse` hook crashes. The
-guards here do not: when one crashes, its wrapper refuses the call
-("Installing" names what still gets through). So a guard broken by a bad
+By default, a client lets the tool call proceed when a `PreToolUse` hook
+crashes. The guards here do not: when one crashes, its wrapper refuses the
+call, and when the wrapper fails, Claude Code and Codex do ("Installing"
+names what still gets through). So a guard broken by a bad
 edit is loud, and one that crashes on every run refuses every call that
 reaches it, in every repository. A guard that wrongly passes a call is still
 silent: you find out when the thing it guarded against happens again.
