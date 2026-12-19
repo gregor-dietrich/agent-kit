@@ -208,14 +208,17 @@ marketplace added without `--ref` takes it later: add
 `ref = "release"` under `[marketplaces.agent-kit]` in
 `$CODEX_HOME/config.toml` (`~/.codex` by default), the key `--ref`
 writes, and run that upgrade,
-which switches the clone (measured on codex-cli 0.173.0). Codex runs
-plugin hooks only once you approve them: open `/hooks` after installing,
-and again after every update, since the approval covers the plugin's whole
-contents, not only the hook commands (measured on codex-cli 0.177.4). Hooks
-never approved are skipped, which from inside a session looks like no guard
-at all. Once an update has withdrawn an approval, Codex refuses every shell
-command and file edit, in `codex exec` too, with "PreToolUse hook failed.
-This hook is configured to block continuation on failure".
+which switches the clone (measured on codex-cli 0.173.0).
+
+Codex runs plugin hooks only once you approve them, and the approval covers
+the plugin's whole contents, so every update withdraws it (measured on
+codex-cli 0.177.4). An interactive session asks at startup ("Hooks need
+review"), and `/hooks` does it later. Hooks never approved are skipped: no
+guard runs. After an update, Codex instead refuses every shell command and
+file edit until you approve the hooks, even if you chose "Continue without
+trusting (hooks won't run)". `codex exec` never asks and says only
+"PreToolUse hook failed. This hook is configured to block continuation on
+failure", so open an interactive session once after each update.
 
 Codex plugins carry no agent types; a Codex session dispatches the five
 roles by spawning subagents (the delegation skill, "Pins by client"). That
@@ -277,8 +280,8 @@ When the wrapper cannot start, itself fails or outlasts the hook timeout of
 5 seconds, Claude Code and Codex refuse the call: each guard in
 `hooks/hooks.json` sets `"onFailure": "block"` (measured on Claude Code
 2.1.353 and codex-cli 0.177.4). Claude Code's message names the guard and
-says whether it failed or timed out. Codex's is the one quoted above, so
-check `/hooks` first.
+says whether it failed or timed out. `codex exec` gives only the message
+quoted above, so check the approval first.
 
 A guard still lets a call through when `python3` exits 0 without running it,
 under Codex while its hooks were never approved, and under Antigravity when
