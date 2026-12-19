@@ -14,6 +14,12 @@ untrusted text in context):
 * the source has a ``ref`` but the marketplace clone's ``.git/HEAD`` is on
   another branch.
 
+The first looks at the session's directory alone and never walks up to the
+git root, because Claude Code does not either: a session started in a
+subdirectory loads neither the root's project settings nor the plugins they
+enable, and a project-scope install names the directory it ran in (measured
+on Claude Code 2.1.353).
+
 This reads Claude Code internals, as measured on Claude Code 2.1.336:
 ``plugins/installed_plugins.json`` and ``plugins/known_marketplaces.json``
 in its config dir, and the marketplace clone's ``.git/HEAD``. When a file

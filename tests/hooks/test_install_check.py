@@ -112,6 +112,20 @@ def test_a_declaration_and_a_record_give_one_notice(
     assert ic.notices(_payload(config, repo), config) == [ic.SCOPE_NOTICE]
 
 
+def test_a_session_in_a_subdirectory_of_the_checkout_is_quiet(
+    config: Path, repo: Path
+) -> None:
+    # Claude Code applies neither there, so there is nothing to report.
+    (repo / ".git").mkdir()
+    (repo / "sub").mkdir()
+    _write(
+        repo / ".claude" / "settings.json",
+        {"enabledPlugins": {_PLUGIN: True}},
+    )
+    _records(config, {"scope": "project", "projectPath": str(repo)})
+    assert ic.notices(_payload(config, repo / "sub"), config) == []
+
+
 @pytest.mark.parametrize(
     "enabled",
     [{_PLUGIN: False}, {_PLUGIN: "true"}, {"other@x": True}, {}, [_PLUGIN]],
