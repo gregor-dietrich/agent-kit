@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "The forge's weekly Renovate run proposes the devkit bump: version and commit in devkit.toml, together. Copying a changed devkitw stays by hand on that PR: lint-devkitw fails until it is done.",
+    "This file is the opt-in: without it the runner skips the repository, and it reaches the repository only while the renovate account can."
+  ],
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "minimumReleaseAge": "1 day",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "devkit pin: the tag and the commit it peels to, in devkit.toml",
+      "managerFilePatterns": [
+        "/^devkit\\.toml$/"
+      ],
+      "matchStrings": [
+        "version = \"(?<currentValue>v[^\"]+)\"[^\\[]*?commit = \"(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "depNameTemplate": "devkit",
+      "packageNameTemplate": "gregor/devkit",
+      "datasourceTemplate": "gitea-tags",
+      "registryUrlTemplate": "https://git.vptr.de"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "A devkit release is proposed at once: devkit applies its own 24-hour rule to what it pins, and devkitw verifies its signed tags. Every other update waits the 1 day above.",
+      "matchDepNames": [
+        "devkit"
+      ],
+      "minimumReleaseAge": null
+    }
+  ]
+}

@@ -21,6 +21,7 @@ that can break silently.
 | `tests/` | pytest suite; every hook, and every script a skill fires, is pinned here, as is the tagging snippet in `README.md`, "Releasing" |
 | `allowed_signers` | The release key's public half: the tagging snippet in `README.md`, "Releasing", pushes only a tag signed by the key this file names |
 | `devkitw`, `devkit.toml` | devkit's wrapper, copied verbatim from the pinned tag and never edited, and its pin |
+| `renovate.json` | The forge's weekly Renovate run: proposes each devkit bump (`devkit.toml`) at once, with no minimum release age; anything else it is later given waits a day |
 
 ## Rules
 
