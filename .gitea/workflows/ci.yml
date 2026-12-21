@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-          check-latest: true # not a cached 22.x below devkit's node floor
+          check-latest: true # not a cached 26.x below devkit's node floor
       # The runner's downloads from PyPI intermittently crawl, and every run
       # fetches the same wheels: the bootstrap's uv, then uv.lock's set.
       # Only a push to main saves, which keeps ordinary branch runs out of the
